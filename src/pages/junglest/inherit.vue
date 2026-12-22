@@ -7,6 +7,7 @@ import { ElMessage, ElMessageBox, type FormInstance, type Sort, ClickOutside as 
 import { cloneDeep, debounce } from "lodash-es"
 
 import { getDataApi } from "@/common/apis/jungle/junglerit"
+import { isDefaultEnhancingConfigActive } from "@/common/apis/player"
 import { useMemory } from "@/common/composables/useMemory"
 import { usePriceStatus } from "@/common/composables/usePriceStatus"
 import * as Format from "@/common/utils/format"
@@ -59,6 +60,8 @@ const ldSearchData = useMemory("junglerit-leaderboard-search-data", {
   maxLevel: 20,
   minLevel: 1,
   banEquipment: false,
+  minSellPrice: undefined,
+  maxSellPrice: undefined,
   exactLevelValues: [5, 7, 10, 12, 15],
   exactLevelActive: [false, false, false, false, false]
 })
@@ -194,6 +197,10 @@ function startNCompare() {
     ElMessage.warning(t("请选择至少2个预设进行对比"))
     return
   }
+  if (comparePresets.value.some(i => !ps.presets[i])) {
+    ElMessage.warning(t("预设不存在，请先保存预设后再对比"))
+    return
+  }
 
   compareNames.value = comparePresets.value.map(i => ps.presets[i]?.name || `预设${i}`)
   compareIdxA.value = ps.presetIndex
@@ -287,6 +294,12 @@ function setPrice(row: Calculator) {
   priceVisible.value = true
 }
 
+// isDefaultEnhancingConfigActive 读模块级配置无响应式，显式读 store 配置建立依赖
+const showDefaultConfigWarning = computed(() => {
+  void usePlayerStore().config
+  return isDefaultEnhancingConfigActive()
+})
+
 const { t } = useI18n()
 
 const onPriceStatusChange = usePriceStatus("junglerit-price-status")
@@ -306,6 +319,13 @@ const onPriceStatusChange = usePriceStatus("junglerit-price-status")
         {{ t('打野爽！') }}
       </div>
     </div>
+    <el-alert
+      v-if="showDefaultConfigWarning"
+      type="warning"
+      :closable="true"
+      class="mb-2"
+      :title="t('强化专业未配置本人数据：当前按默认预设计算（工具+10/等级100/房屋4/默认特殊装备），显示的强化属性不是你的。请到首页「一键导入」。')"
+    />
     <el-row :gutter="20" class="row">
       <el-col :xs="24" :sm="24" :md="24" :lg="24" :xl="24">
         <el-card>
@@ -360,6 +380,12 @@ const onPriceStatusChange = usePriceStatus("junglerit-price-status")
 
               <el-form-item :label="`${t('风险')} ≤`">
                 <el-input-number style="width:80px" v-model="ldSearchData.maxRisk" clearable @change="handleSearchLD" :controls="false" />
+              </el-form-item>
+              <el-form-item :label="`${t('售价')} ≥`">
+                <el-input-number style="width:80px" v-model="ldSearchData.minSellPrice" placeholder="0" clearable @change="handleSearchLD" :controls="false" />&nbsp;M
+              </el-form-item>
+              <el-form-item :label="`${t('售价')} ≤`">
+                <el-input-number style="width:80px" v-model="ldSearchData.maxSellPrice" placeholder="" clearable @change="handleSearchLD" :controls="false" />&nbsp;M
               </el-form-item>
               <el-form-item>
                 <el-checkbox v-model="ldSearchData.noEscape" @change="handleChangeEscape">

@@ -36,6 +36,8 @@ export async function getDataApi(params: any) {
     profitList = profitList.filter(item => params.maxLevel ? item.calculator.enhanceLevel <= params.maxLevel : true)
     profitList = profitList.filter(item => params.minLevel ? item.calculator.enhanceLevel >= params.minLevel : true)
   }
+  profitList = profitList.filter(item => params.minSellPrice ? item.calculator.productListWithPrice[0].price >= params.minSellPrice * 1e6 : true)
+  profitList = profitList.filter(item => params.maxSellPrice ? item.calculator.productListWithPrice[0].price <= params.maxSellPrice * 1e6 : true)
   return handlePage(handleSort(handleSearch(profitList, params), params), params)
 }
 
