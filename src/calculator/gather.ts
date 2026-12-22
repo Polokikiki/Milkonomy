@@ -46,13 +46,14 @@ export class GatherCalculator extends Calculator {
 
     const processingInfo = getProcessingProduct(this.hrid)
     let list = this.actionItem.dropTable!.map((output) => {
-      const baseCount = (output.maxCount + output.minCount) / 2
+      // 采集区（星带/闪光湖等）每条产物是独立 30%/40% 掉率判定，期望须乘 dropRate
+      const baseCount = (output.maxCount + output.minCount) / 2 * (output.dropRate ?? 1)
       // 主产物只在存在加工映射时才被加工茶吃掉
       const effectiveProcessingBuff = processingInfo && output.itemHrid === this.hrid ? processingBuff : 0
       return {
         hrid: output.itemHrid,
-        // 采集茶补正
-        count: (baseCount + gatheringBuff) * (1 - effectiveProcessingBuff),
+        // 采集茶补正：乘法倍率 base×(1+加成)，与 MWI Profit Panel II 及游戏内 tooltip 一致（wiki 专页加法版已被证伪）
+        count: baseCount * (1 + gatheringBuff) * (1 - effectiveProcessingBuff),
         marketPrice: getPriceOf(output.itemHrid).bid
       }
     })
@@ -61,10 +62,10 @@ export class GatherCalculator extends Calculator {
     if (processingInfo && processingBuff) {
       const rawDrop = this.actionItem.dropTable!.find(d => d.itemHrid === this.hrid)
       if (rawDrop) {
-        const baseCount = (rawDrop.maxCount + rawDrop.minCount) / 2
+        const baseCount = (rawDrop.maxCount + rawDrop.minCount) / 2 * (rawDrop.dropRate ?? 1)
         list.push({
           hrid: processingInfo.hrid,
-          count: (baseCount + gatheringBuff) * processingBuff / processingInfo.inputCount,
+          count: baseCount * (1 + gatheringBuff) * processingBuff / processingInfo.inputCount,
           marketPrice: getPriceOf(processingInfo.hrid).bid
         })
       }
