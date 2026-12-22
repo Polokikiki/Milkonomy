@@ -229,6 +229,7 @@ export default {
 
   "茶": "Tea",
   "封印": "Seal",
+  "勾选后卷轴的效果会算进利润；卷轴本身的成本没有算进去（卷轴不能交易，没有市价）": "Checked scrolls apply their bonuses to profit; the scrolls' own cost is not counted (untradeable, no market price)",
 
   "其他Buff": "Other Buffs",
   "社区Buff": "Community Buffs",
@@ -703,5 +704,23 @@ export default {
   "粘贴导入码": "Paste import code",
   "导入码无效": "Invalid import code",
   "已导入配方 {0}": "Imported recipe {0}",
-  "测试版": "Beta"
+  "测试版": "Beta",
+  "该物品无市价，请手动填写价格": "This item has no market price. Please enter a price manually.",
+  "制作方案含无市价材料，这部分成本未计入，请手动填写价格": "The craft plan contains materials without a market price; their cost is not included. Please enter prices manually.",
+  "工匠茶：勾选「买材料自制」后，材料按喝了工匠茶的用量算，茶水钱也一并计入成本（与首页口径一致，用你的制造配置计算）。": "Artisan tea: with \"Buy materials & craft\" on, material counts are reduced by your artisan tea and the tea cost is included (same as the homepage, using your crafting config).",
+  "预设不存在，请先保存预设后再对比": "Preset not found. Save presets before comparing.",
+  "已改为自制，上游可继续选择自制逐层上升": "Switched to self-made. You can keep going upstream the same way.",
+  "自制·转化": "Self-craft · Transmute",
+  "自制·分解": "Self-craft · Decompose",
+  "自制·制作": "Self-craft · Crafting",
+  "获取方式选「自制」可以在物品上方自动长出生产它的节点，一层层往上加；想退回购买，右键点击上方的紫色节点，选「删除节点」即可": "Pick \"Self-craft\" in the obtain dropdown to grow the step that produces the item above it, layer by layer. To go back to buying, right-click the purple node above and delete it.",
+  "从一个节点的产出引脚按住拖到另一个节点的输入引脚可以手动连线（同名绿红相连会自动合并）": "Drag from an output pin to an input pin to connect nodes manually (same-name green-red connections merge automatically).",
+  "卖点对比": "Sell-point comparison",
+  "卖到这里为止的整链每小时利润，含搭头产物照卖": "Whole-chain profit per hour if you sell at this point, by-products sold as usual",
+  "卖点": "Sell point",
+  "状态": "Status",
+  "当前卖点": "Selling here",
+  "继续加工中": "Processed further",
+  "相比最优": "Vs best",
+  "最优": "Best"
 }
