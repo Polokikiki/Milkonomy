@@ -1,6 +1,7 @@
 import type { Action } from "~/game"
+import { watch } from "vue"
 import { getActionDetailOf, getAlchemyEssenceDropTable, getAlchemyRareDropTable, getCoinifyTimeCost, getDecomposeTimeCost, getGameDataApi, getTransmuteTimeCost } from "@/common/apis/game"
-import { COIN_HRID } from "@/pinia/stores/game"
+import { COIN_HRID, useGameStoreOutside } from "@/pinia/stores/game"
 
 /** A 类覆盖的动作（不含炼金；冲泡含各类茶/咖啡配方） */
 const A_ACTION_LIST: Action[] = ["cheesesmithing", "crafting", "tailoring", "cooking", "brewing"]
@@ -43,6 +44,55 @@ export function findProducingActionOf(hrid: string): string | null {
     hits.push(actionHrid)
   }
   return hits.length === 1 ? hits[0] : null
+}
+
+/** 产出该物品的自制来源（获取方式=自制用）：A 类配方 / 碎 / 转化 */
+export interface ProducingSource {
+  kind: "A" | "decompose" | "transmute"
+  sourceHrid: string
+  actionHrid?: string
+}
+
+let producingIndex: Map<string, ProducingSource[]> | null = null
+watch(() => useGameStoreOutside().gameData, () => {
+  producingIndex = null
+})
+
+/**
+ * 产出该物品的主产物来源列表。
+ * 只收主产物（A=outputItems[0]、碎=decomposeItems[0]、转化=transmuteDropTable[0]），
+ * 与 out:main 引脚语义一一对应，接线不需要换引脚。
+ */
+export function findProducingSourcesOf(hrid: string): ProducingSource[] {
+  if (!producingIndex) {
+    const gameData = getGameDataApi()
+    producingIndex = new Map()
+    const push = (outHrid: string, s: ProducingSource) => {
+      if (!outHrid || !s.sourceHrid || outHrid === s.sourceHrid) return
+      if (!gameData.itemDetailMap[s.sourceHrid]?.name) return
+      const list = producingIndex!.get(outHrid) ?? []
+      if (list.some(x => x.kind === s.kind && x.sourceHrid === s.sourceHrid)) return
+      list.push(s)
+      producingIndex!.set(outHrid, list)
+    }
+    for (const [actionHrid, detail] of Object.entries(gameData.actionDetailMap)) {
+      if (!A_ACTION_LIST.some(a => actionHrid.startsWith(`/actions/${a}/`))) continue
+      const main = detail.outputItems?.[0]?.itemHrid
+      if (!main) continue
+      // 来源=升级本体，无本体时取第一个非金币输入（锻造配方 inputItems[0] 常是金币）；upgradeItemHrid 缺失时是空串
+      const srcHrid = detail.upgradeItemHrid || (detail.inputItems || []).find(i => i.itemHrid !== COIN_HRID)?.itemHrid || ""
+      push(main, { kind: "A", sourceHrid: srcHrid, actionHrid })
+    }
+    for (const [itemHrid, item] of Object.entries(gameData.itemDetailMap)) {
+      const al = item.alchemyDetail
+      if (!al) continue
+      push(al.decomposeItems?.[0]?.itemHrid ?? "", { kind: "decompose", sourceHrid: itemHrid })
+      push(al.transmuteDropTable?.[0]?.itemHrid ?? "", { kind: "transmute", sourceHrid: itemHrid })
+    }
+  }
+  // A 类只在配方唯一时可用（与 resolveFuncA 的判定一致）
+  const uniqueA = findProducingActionOf(hrid)
+  return (producingIndex.get(hrid) ?? []).filter(s => s.kind !== "A" || s.actionHrid === uniqueA)
 }
 
 /**

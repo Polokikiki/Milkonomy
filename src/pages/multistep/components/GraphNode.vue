@@ -1,11 +1,13 @@
 <script lang="ts" setup>
 import type { GraphNode, NodeCalcResult } from "../types"
+import type { ProducingSource } from "../utils/recipes"
 import ItemIcon from "@@/components/ItemIcon/index.vue"
 import * as Format from "@@/utils/format"
 import { Delete } from "@element-plus/icons-vue"
 import { computed } from "vue"
 import { getItemDetailOf } from "@/common/apis/game"
 import { getTrans } from "@/locales"
+import { findProducingSourcesOf } from "../utils/recipes"
 
 const props = defineProps<{
   horiz?: boolean
@@ -34,6 +36,43 @@ const kindLabel = computed(() => ({
   blue: t("继续处理"),
   green: t("出售")
 }[props.node.varKind!]))
+
+/** 产出该物品的自制来源（获取方式下拉的「自制」组） */
+const producingSources = computed(() =>
+  props.node.varKind === "red" && props.node.hrid ? findProducingSourcesOf(props.node.hrid) : []
+)
+const SELF_ACT_ZH: Record<string, string> = { cheesesmithing: "锻造", crafting: "制造", tailoring: "裁缝", cooking: "烹饪", brewing: "冲泡" }
+function selfMakeLabel(s: ProducingSource) {
+  const act = s.kind === "decompose"
+    ? "分解"
+    : s.kind === "transmute" ? "转化" : (SELF_ACT_ZH[s.actionHrid?.split("/")[2] ?? ""] ?? "自制")
+  return `${t(act)}·${getTrans(getItemDetailOf(s.sourceHrid)?.name ?? "")}`
+}
+const sourceName = (hrid: string) => getTrans(getItemDetailOf(hrid)?.name ?? "")
+/** 转化来源对目标物品的单次产出量（区间掉落显示区间，>1 才显示角标） */
+function transmuteYieldOf(s: ProducingSource) {
+  const hit = getItemDetailOf(s.sourceHrid)?.alchemyDetail?.transmuteDropTable?.find(d => d.itemHrid === props.node.hrid)
+  return { min: hit?.minCount ?? 1, max: hit?.maxCount ?? 1 }
+}
+function transmuteOptionLabel(s: ProducingSource) {
+  const y = transmuteYieldOf(s)
+  const suffix = y.max > 1 ? `（${t("产出")}×${y.min === y.max ? y.max : `${y.min}~${y.max}`}）` : ""
+  return `${sourceName(s.sourceHrid)}${suffix}`
+}
+/** 自制来源按操作类型分组：转化（产出量降序，太阳石x10 排最前）、分解、制作 */
+const selfMakeGroups = computed(() => {
+  const all = producingSources.value
+  return {
+    transmute: all.filter(s => s.kind === "transmute").sort((a, b) => transmuteYieldOf(b).max - transmuteYieldOf(a).max),
+    decompose: all.filter(s => s.kind === "decompose"),
+    make: all.filter(s => s.kind === "A")
+  }
+})
+/** 自制分组折叠态：默认全收起，点组头展开（每节点独立记忆） */
+const expandedGroups = ref<Record<string, boolean>>({})
+function toggleGroup(k: string) {
+  expandedGroups.value[k] = !expandedGroups.value[k]
+}
 function onPinPointerDown(pinId: string, ev: PointerEvent) {
   ev.stopPropagation()
   emit("pinDragStart", pinId, ev)
@@ -117,6 +156,63 @@ function onPinPointerDown(pinId: string, ev: PointerEvent) {
     >
       <el-option :label="t('购买')" value="buy" />
       <el-option v-if="gatherActions.length" :label="t('三采集')" value="gather" />
+      <template v-if="selfMakeGroups.transmute.length">
+        <div class="obtain-group-toggle" @click.stop="toggleGroup('transmute')">
+          <span>{{ t('自制·转化') }}（{{ selfMakeGroups.transmute.length }}）</span>
+          <span class="tg-arrow" :class="{ open: expandedGroups.transmute }">▸</span>
+        </div>
+        <template v-if="expandedGroups.transmute">
+          <el-option
+            v-for="s in selfMakeGroups.transmute"
+            :key="`self-transmute-${s.sourceHrid}`"
+            :label="transmuteOptionLabel(s)"
+            :value="`self:transmute:${s.sourceHrid}`"
+          >
+            <div class="option-item">
+              <ItemIcon :hrid="s.sourceHrid" :width="20" :height="20" />
+              <span>{{ transmuteOptionLabel(s) }}</span>
+            </div>
+          </el-option>
+        </template>
+      </template>
+      <template v-if="selfMakeGroups.decompose.length">
+        <div class="obtain-group-toggle" @click.stop="toggleGroup('decompose')">
+          <span>{{ t('自制·分解') }}（{{ selfMakeGroups.decompose.length }}）</span>
+          <span class="tg-arrow" :class="{ open: expandedGroups.decompose }">▸</span>
+        </div>
+        <template v-if="expandedGroups.decompose">
+          <el-option
+            v-for="s in selfMakeGroups.decompose"
+            :key="`self-decompose-${s.sourceHrid}`"
+            :label="sourceName(s.sourceHrid)"
+            :value="`self:decompose:${s.sourceHrid}`"
+          >
+            <div class="option-item">
+              <ItemIcon :hrid="s.sourceHrid" :width="20" :height="20" />
+              <span>{{ sourceName(s.sourceHrid) }}</span>
+            </div>
+          </el-option>
+        </template>
+      </template>
+      <template v-if="selfMakeGroups.make.length">
+        <div class="obtain-group-toggle" @click.stop="toggleGroup('make')">
+          <span>{{ t('自制·制作') }}（{{ selfMakeGroups.make.length }}）</span>
+          <span class="tg-arrow" :class="{ open: expandedGroups.make }">▸</span>
+        </div>
+        <template v-if="expandedGroups.make">
+          <el-option
+            v-for="s in selfMakeGroups.make"
+            :key="`self-A-${s.sourceHrid}`"
+            :label="selfMakeLabel(s)"
+            :value="`self:A:${s.sourceHrid}`"
+          >
+            <div class="option-item">
+              <ItemIcon :hrid="s.sourceHrid" :width="20" :height="20" />
+              <span>{{ selfMakeLabel(s) }}</span>
+            </div>
+          </el-option>
+        </template>
+      </template>
     </el-select>
 
     <!-- 价侧按钮组：红=买价（左=挂单最低卖 / 右=最高买单），绿=卖价，逐节点独立 -->
@@ -326,5 +422,32 @@ function onPinPointerDown(pinId: string, ev: PointerEvent) {
       clip-path: polygon(0 0, 100% 0, 50% 100%);
     }
   }
+}
+</style>
+
+<style lang="scss">
+/* 下拉经 teleport 挂到 body，scoped 样式够不着（站点老坑），组头样式必须全局 */
+.el-select-dropdown .obtain-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px 0 12px;
+  height: 30px;
+  font-size: 12px;
+  line-height: 30px;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+.el-select-dropdown .obtain-group-toggle:hover {
+  color: var(--el-text-color-primary);
+  background: var(--el-fill-color-light);
+}
+.el-select-dropdown .obtain-group-toggle .tg-arrow {
+  font-size: 11px;
+  transition: transform 0.15s;
+}
+.el-select-dropdown .obtain-group-toggle .tg-arrow.open {
+  transform: rotate(90deg);
 }
 </style>

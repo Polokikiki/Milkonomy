@@ -135,6 +135,22 @@ export function useMultistepGraph() {
 
   // ===================== 基础 CRUD =====================
 
+  /** 沿流向顺移 node 直到与现有节点盒子不相交（留 LAYOUT_X_GAP 间隙），视野中央落点压到别人身上时用 */
+  function dodgeDownstream(node: GraphNode) {
+    const horiz = direction.value === "h"
+    for (let i = 0; i < 80; i++) {
+      const hit = nodes.value.some((n) => {
+        if (n.id === node.id) return false
+        const s = n.kind === "func" ? LAYOUT_SIZE.func : LAYOUT_SIZE.var
+        return node.x < n.x + s.w + LAYOUT_X_GAP && n.x < node.x + LAYOUT_SIZE.var.w + LAYOUT_X_GAP
+          && node.y < n.y + s.h + LAYOUT_X_GAP && n.y < node.y + LAYOUT_SIZE.var.h + LAYOUT_X_GAP
+      })
+      if (!hit) break
+      if (horiz) node.x += 300
+      else node.y += 400
+    }
+  }
+
   /** 把节点放到画布当前视口中央（含滚动/缩放换算），offsetIndex 用于错开多个新节点 */
   function placeInViewport(node: GraphNode, offsetIndex: number) {
     const wrap = document.querySelector<HTMLElement>(".node-canvas-wrap")
@@ -169,6 +185,9 @@ export function useMultistepGraph() {
     nodes.value.push(node)
     if (viewport) {
       placeInViewport(node, nodes.value.filter(n => n.kind === "var").length)
+      node.x = snap(node.x)
+      node.y = snap(node.y)
+      dodgeDownstream(node)
       // 记录为“手动”位置，避免 layout() 把它拽回网格
       positions.value[node.id] = { x: node.x, y: node.y }
     }
@@ -515,6 +534,60 @@ export function useMultistepGraph() {
     layout()
   }
 
+  /** 把紫节点自动生成的同名产物绿节点原子替换为目标节点（获取方式=自制用），目标原地变产物 */
+  function reattachAutoOutput(func: GraphNode, target: GraphNode) {
+    const auto = nodes.value.find(n => n.createdBy === func.id && n.kind === "var" && n.hrid === target.hrid)
+    if (auto) {
+      wires.value = wires.value.filter(x => !x.fromPinId.startsWith(`${auto.id}:`) && !x.toPinId.startsWith(`${auto.id}:`))
+      if (auto.rowUid != null) rows.value = rows.value.filter(r => r.uid !== auto.rowUid)
+      nodes.value = nodes.value.filter(n => n.id !== auto.id)
+    }
+    wires.value.push({ id: nextId("wire"), fromPinId: `${func.id}:out:main`, toPinId: `${target.id}:in:main` })
+    const hasOut = wires.value.some(w => w.fromPinId === `${target.id}:out:main`)
+    target.varKind = hasOut ? "blue" : "green"
+    if (target.rowUid != null) {
+      rows.value = rows.value.filter(r => r.uid !== target.rowUid)
+      target.rowUid = undefined
+    }
+    maintainInvariants()
+  }
+
+  /**
+   * 获取方式=「自制」：在目标红节点上游自动长出生产紫节点及其原料。
+   * A 类走 tryConnect→resolveFuncA（唯一配方全自动）；B 类先展开再由
+   * reattachAutoOutput 把同名产物绿节点原子替换为目标节点，下游连线原样保留。
+   */
+  function selfMakeUpstream(target: GraphNode, kind: "A" | "decompose" | "transmute", sourceHrid: string) {
+    if (target.kind !== "var" || !target.hrid) return
+    const func = addFuncNode(target)
+    // addFuncNode 会把新节点钉在落位处（手动位置语义）；自制是结构性变更，
+    // 解除钉住交给全局分层排版，否则紫节点永远不参与布局（散乱的根因）。
+    // 目标节点同样解钉：它在 UI 路径下被 addRow(viewport=true) 钉在视野中央，
+    // 不解钉会压在既有节点上（doLayout 分槽不感知钉住节点的实际坐标）
+    const pins = { ...positions.value }
+    delete pins[func.id]
+    delete pins[target.id]
+    positions.value = pins
+    if (kind === "A") {
+      func.funcClass = "A"
+      const err = tryConnect(`${func.id}:out:main`, `${target.id}:in:main`)
+      if (err) ElMessage.warning(err)
+      else ElMessage.success(getTrans("已改为自制，上游可继续选择自制逐层上升"))
+      return
+    }
+    func.funcClass = "B"
+    func.mainItemHrid = sourceHrid
+    func.actionHrid = `/actions/alchemy/${kind}`
+    func.catalystRank = 0
+    resolveFuncB(func)
+    reattachAutoOutput(func, target)
+    // 画布上已有玩家自建的同名原料节点时换回它，避免重复
+    const existing = nodes.value.find(n => n.kind === "var" && n.hrid === sourceHrid && n.id !== target.id && !n.createdBy)
+    if (existing) reattachAutoInput(func, existing.id, sourceHrid)
+    layout()
+    ElMessage.success(getTrans("已改为自制，上游可继续选择自制逐层上升"))
+  }
+
   /** B 类配置变化：未解析→尝试解析；已解析（炼金）→切换配方重建 */
   function onFuncConfigChange(func: GraphNode) {
     if (isFuncResolved(func)) reapplyResolvedRecipe(func)
@@ -524,6 +597,7 @@ export function useMultistepGraph() {
   /** 展开配方：重建输入输出 pin、自动生成红/绿节点并连线（金币/茶除外） */
   function applyResolvedRecipe(func: GraphNode) {
     const recipe = resolveFuncRecipe(func)
+    let fan = 0
     // —— 输入侧 ——
     recipe.inputs.forEach((input, i) => {
       if (input.auto) return // 金币/茶：不生成 pin、不生成节点
@@ -534,6 +608,11 @@ export function useMultistepGraph() {
       const varNode = nodeById(nodeId)!
       setRowItem(row.uid, input.hrid)
       varNode.createdBy = func.id
+      // 出生位扇形铺在紫节点上游侧：自动排版开启时会被 doLayout 重排，
+      // 关闭时也不再全部叠在同一坐标（func.x, func.y+200 同点堆叠的根因）
+      varNode.x = snap(func.x + fan * (LAYOUT_SIZE.var.w + LAYOUT_X_GAP))
+      varNode.y = snap(func.y - LAYOUT_SIZE.var.h - LAYOUT_X_GAP)
+      fan++
       wires.value.push({ id: nextId("wire"), fromPinId: `${varNode.id}:out:main`, toPinId: pinId })
     })
     // —— 输出侧 ——
@@ -546,10 +625,11 @@ export function useMultistepGraph() {
         kind: "var",
         varKind: "green",
         hrid,
-        x: func.x,
-        y: func.y + 200,
+        x: snap(func.x + fan * (LAYOUT_SIZE.var.w + LAYOUT_X_GAP)),
+        y: snap(func.y + LAYOUT_SIZE.func.h + LAYOUT_X_GAP),
         createdBy: func.id
       }
+      fan++
       nodes.value.push(green)
       wires.value.push({ id: nextId("wire"), fromPinId: pinId, toPinId: `${green.id}:in:main` })
     })
@@ -939,6 +1019,7 @@ export function useMultistepGraph() {
     resolveFuncB,
     onFuncConfigChange,
     reattachAutoInput,
+    selfMakeUpstream,
     mergeVarNodes,
     balance,
     autoBalance,

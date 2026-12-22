@@ -184,6 +184,18 @@ function quickForge(r: ConsumingRecipe) {
 function ctxActionLabel(key: string) {
   return key === "coinify" ? getTrans("点金") : key === "decompose" ? getTrans("分解") : getTrans("转化")
 }
+/** 获取方式切换；self: 开头=「自制」→ 上游自动长出生产节点 */
+function onSetObtain(n: GraphNode, v: string) {
+  if (v.startsWith("self:")) {
+    const [, kind, rest] = v.split(":")
+    if (kind === "A" || kind === "decompose" || kind === "transmute") {
+      props.graph.selfMakeUpstream(n, kind, rest)
+    }
+    return
+  }
+  n.obtain = v as GraphNode["obtain"]
+}
+
 function quickAlchemyProcess(key: string) {
   const c = ctxMenu.value
   if (!c || !c.node || c.node.kind !== "var" || !c.node.hrid) return
@@ -648,7 +660,7 @@ function wirePath(from: { x: number, y: number }, to: { x: number, y: number }, 
         @pin-drag-start="onPinDragStart"
         @delete="(n) => graph.deleteNode(n.id)"
         @set-item="(n, hrid) => graph.setRowItem(n.rowUid!, hrid)"
-        @set-obtain="(n, v) => (n.obtain = v as GraphNode['obtain'])"
+        @set-obtain="onSetObtain"
         @set-buy-side="(n, side) => (n.buySide = side)"
         @set-sell-side="(n, side) => (n.sellSide = side)"
         @ctxmenu="onCtxMenu"
