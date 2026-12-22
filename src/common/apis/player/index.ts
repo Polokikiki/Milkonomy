@@ -6,6 +6,7 @@ import { getEquipmentTypeOf, getKeyOf } from "@/common/utils/game"
 import { ACHIEVEMENT_TIER_LIST, ACTION_LIST, COMMUNITY_BUFF_LIST, EQUIPMENT_LIST, HOUSE_MAP, useGameStoreOutside } from "@/pinia/stores/game"
 import { usePlayerStoreOutside } from "@/pinia/stores/player"
 import { getAchievementTierDetailOf, getCommunityBuffDetailOf, getGameDataApi, getItemDetailOf, getPersonalBuffDetailOf, getPriceOf } from "../game"
+import { setCraftPlayerCostContext } from "../game/craft"
 
 /** 改 */
 export function setActionConfigApi(config: ActionConfig, index: number) {
@@ -612,3 +613,12 @@ export function getEnhanceSuccessRatio(item: ItemDetail) {
 }
 
 // #endregion
+
+// craft 无法反向 import 本模块（game 桶重导出成环），注入玩家口径取数
+setCraftPlayerCostContext({
+  getBuffOf,
+  getPlayerLevelOf,
+  getTeasOf: action => getActionConfigOf(action).tea || [],
+  getDrinkConcentration,
+  getConfigVersion: () => usePlayerStoreOutside().configVersion
+})
