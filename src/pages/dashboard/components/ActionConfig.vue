@@ -1430,6 +1430,9 @@ function getAchievementEffect(type: AchievementTier) {
           <div style="line-height: 32px;">
             {{ t('封印') }}
           </div>
+          <div class="font-size-12px color-gray-500">
+            {{ t('勾选后卷轴的效果会算进利润；卷轴本身的成本没有算进去（卷轴不能交易，没有市价）') }}
+          </div>
         </template>
         <div class="buff-tofu-grid seal-grid">
           <div class="buff-tofu" v-for="item in sealList" :key="`seal-${item.hrid}`">

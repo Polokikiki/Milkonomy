@@ -148,6 +148,25 @@ function getBaseItemUnitCost() {
     : currentItem.value.originPrice
 }
 
+function sumIngredientCost(list: IngredientRow[]) {
+  let sum = 0
+  let priceless = false
+  for (const item of list) {
+    const price = typeof item.price === "number" ? item.price : item.originPrice
+    if (price < 0) {
+      priceless = true
+      continue
+    }
+    sum += price * item.count
+  }
+  return { sum, priceless }
+}
+
+const gearPriceMissing = computed(() => !!currentItem.value.hrid && getBaseItemUnitCost() < 0)
+const pricelessMaterialInPlan = computed(() =>
+  gearManufacture.value && manufactureIngredients.value.length > 0 && sumIngredientCost(manufactureIngredients.value).priceless
+)
+
 function getProtectionUnitCost() {
   return typeof currentItem.value.protection?.price === "number"
     ? currentItem.value.protection.price
@@ -358,10 +377,7 @@ function recalcManufacturePlan() {
   }
 
   currentItem.value.originPrice = manufactureIngredients.value.length
-    ? manufactureIngredients.value.reduce((acc, item) => {
-        const price = typeof item.price === "number" ? item.price : item.originPrice
-        return acc + price * item.count
-      }, 0)
+    ? sumIngredientCost(manufactureIngredients.value).sum
     : getGearCostOriginPrice(hrid)
   // 制作装备模式下输入框禁用，清空遗留手填价（如步进留下的 1），显示与计算统一走 originPrice
   currentItem.value.price = undefined
@@ -732,10 +748,7 @@ watch([gearManufacture, bestManufacture], () => {
 watch(manufactureIngredients, () => {
   if (!gearManufacture.value) return
   currentItem.value.originPrice = manufactureIngredients.value.length
-    ? manufactureIngredients.value.reduce((acc, item) => {
-        const price = typeof item.price === "number" ? item.price : item.originPrice
-        return acc + price * item.count
-      }, 0)
+    ? sumIngredientCost(manufactureIngredients.value).sum
     : getGearCostOriginPrice(currentItem.value.hrid!)
   currentItem.value.price = undefined
 }, { deep: true })
@@ -976,6 +989,22 @@ const planChildren = computed(() => {
               </template>
             </el-table-column>
           </el-table>
+          <el-alert
+            v-if="gearPriceMissing"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="mt-1"
+            :title="t('该物品无市价，请手动填写价格')"
+          />
+          <el-alert
+            v-else-if="pricelessMaterialInPlan"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="mt-1"
+            :title="t('制作方案含无市价材料，这部分成本未计入，请手动填写价格')"
+          />
         </el-card>
       </el-col>
 
