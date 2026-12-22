@@ -7,6 +7,7 @@ import { Delete, Rank } from "@element-plus/icons-vue"
 import { ElMessageBox } from "element-plus"
 import { computed, ref } from "vue"
 import { getTradableItemOptions } from "../utils/items"
+import { decodePlanCode, encodePlanCode } from "../utils/planCode"
 
 const props = defineProps<{ graph: ReturnType<typeof useMultistepGraph> }>()
 const emit = defineEmits<{ (e: "setPlanName", name: string): void }>()
@@ -63,32 +64,29 @@ function onRecipeCommand(name: string) {
   const plan = props.graph.savedRecipes.value.find(p => p.name === name)
   if (plan) readPlan(plan)
 }
-// —— 导入码：配方 JSON → base64，发给朋友即可 ——
+// —— 导入码：v1=瘦身+压缩+base64url（前缀 1:）；旧码=裸 base64 JSON，兼容导入 ——
 const importCode = ref("")
-function encodePlan(plan: unknown): string {
-  return btoa(unescape(encodeURIComponent(JSON.stringify(plan))))
-}
 const ioDialogVisible = ref(false)
 const exportName = ref("")
 const exportCode = ref("")
-function doExport() {
+async function doExport() {
   const full = props.graph.savedRecipes.value.find(p => p.name === exportName.value)
   if (!full) {
     ElMessage.warning(t("请先选择配方"))
     return
   }
-  exportCode.value = encodePlan(full)
+  exportCode.value = await encodePlanCode(full)
   navigator.clipboard?.writeText(exportCode.value).then(() => {
     ElMessage.success(t("导出码已复制，发给朋友即可共用"))
   }).catch(() => {
     // 剪贴板不可用时码已展示在文本框，手动复制
   })
 }
-function importPlanCode() {
+async function importPlanCode() {
   const code = importCode.value.trim()
   if (!code) return
   try {
-    const plan = JSON.parse(decodeURIComponent(escape(atob(code))))
+    const plan = await decodePlanCode(code)
     props.graph.loadRecipe(plan)
     ElMessage.success(t("已导入配方 {0}", [plan.name ?? ""]))
     importCode.value = ""

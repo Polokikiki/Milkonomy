@@ -191,7 +191,21 @@ export default defineConfig(({ mode }) => {
     ].filter(Boolean),
     // Configuring Vitest: https://cn.vitest.dev/config
     test: {
-      include: ["tests/**/*.test.{ts,js}"],
+      // 注意：本机（Win11 26200）vitest 2.1.8 用 glob include 会令全部 worker 在
+      // fetch /@vite/env 的 RPC 上 60 秒超时吊死（Node 22/24 皆然，2026-11-01 实测；
+      // 显式路径清单正常）。新增测试文件时需手动补进本清单
+      include: [
+        "tests/components/Notify.test.ts",
+        "tests/demo.test.ts",
+        "tests/gen-preset-plans.test.ts",
+        "tests/multistep-plan-code.test.ts",
+        "tests/multistep-recipes.test.ts",
+        "tests/repro-b13-caliber.test.ts",
+        "tests/repro-chain-caliber.test.ts",
+        "tests/repro-upgrade.test.ts",
+        "tests/utils/handleSearch.test.ts",
+        "tests/utils/validate.test.ts"
+      ],
       environment: "happy-dom",
       server: {
         deps: {
