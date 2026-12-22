@@ -1,10 +1,11 @@
 <script lang="ts" setup>
 import { Close, Delete, FullScreen, Plus, ZoomIn, ZoomOut } from "@element-plus/icons-vue"
 import { ElMessage, ElMessageBox } from "element-plus"
-import { ref } from "vue"
+import { ref, watch } from "vue"
 import ActionConfig from "@/pages/dashboard/components/ActionConfig.vue"
 import GameInfo from "@/pages/dashboard/components/GameInfo.vue"
 import ManualPriceCard from "@/pages/dashboard/components/ManualPriceCard.vue"
+import { useGameStore } from "@/pinia/stores/game"
 import { usePlayerStore } from "@/pinia/stores/player"
 import ExitComparePanel from "./components/ExitComparePanel.vue"
 import NodeCanvas from "./components/NodeCanvas.vue"
@@ -37,25 +38,45 @@ try {
 }
 
 const graph = useMultistepGraph()
+const gameStore = useGameStore()
+
+// 节点渲染要读物品详情和市价，数据没到就挂节点会报错弹窗（app 先挂载、数据异步到）：
+// 页面启动时自动载入的配方等游戏数据 + 行情都就绪再挂
+const dataReady = () => Boolean(gameStore.gameData && gameStore.marketData)
+function runOnDataReady(run: () => void) {
+  if (dataReady()) {
+    run()
+    return
+  }
+  const stop = watch(dataReady, (ready) => {
+    if (!ready) return
+    stop()
+    run()
+  })
+}
 
 // ?demo=<配方名>：直接载入指定预置（截图/配图用）
 const demoM = /demo=([^&]+)/.exec(typeof window !== "undefined" ? window.location.hash : "")
 if (demoM) {
   const target = PRESET_PLANS.find(x => x.name === decodeURIComponent(demoM[1]))
-  if (target) graph.loadRecipe(target)
+  if (target) runOnDataReady(() => graph.loadRecipe(target))
 }
 
 // 首次进入：画布预置一条演示链（红杉弩+神秘原木→神秘弩）；清空后不会自动恢复
 const DEMO_SEED_KEY = "multistep-demo-seeded"
-if (!localStorage.getItem(DEMO_SEED_KEY) && graph.nodes.value.length === 0) {
-  try {
-    localStorage.setItem(DEMO_SEED_KEY, "1")
-    // 演示链连同平凡产物引脚全量渲染约 1.9 万 DOM 节点，同步挂载会把首次切换卡住约 3 秒；
-    // 先让页面骨架上屏，下一帧再载入演示链
-    requestAnimationFrame(() => setTimeout(() => graph.loadRecipe(buildDemoPlan()), 0))
-  } catch (e) {
-    console.error(e)
-  }
+if (!localStorage.getItem(DEMO_SEED_KEY)) {
+  runOnDataReady(() => {
+    // 等数据期间玩家已经自己放了节点就不再铺演示链
+    if (localStorage.getItem(DEMO_SEED_KEY) || graph.nodes.value.length > 0) return
+    try {
+      localStorage.setItem(DEMO_SEED_KEY, "1")
+      // 演示链连同平凡产物引脚全量渲染约 1.9 万 DOM 节点，同步挂载会把首次切换卡住约 3 秒；
+      // 先让页面骨架上屏，下一帧再载入演示链
+      requestAnimationFrame(() => setTimeout(() => graph.loadRecipe(buildDemoPlan()), 0))
+    } catch (e) {
+      console.error(e)
+    }
+  })
 }
 // 蓝图全屏（CSS 铺满视口，非浏览器原生全屏，便于保留工具栏）
 const fullscreen = ref(false)
