@@ -27,6 +27,8 @@ export const usePlayerStore = defineStore("player", {
       this.setPresetIndex(index)
     },
     switchTo(index: number) {
+      // 预设不存在时禁止切换，防止 config 变 undefined 连环崩（对比功能踩过）
+      if (!this.presets[index]) return
       this.config = this.presets[index]
       this.configVersion++
       this.setPresetIndex(index)

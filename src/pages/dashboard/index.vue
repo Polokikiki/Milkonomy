@@ -103,6 +103,10 @@ function startNCompare() {
     ElMessage.warning(t("请选择至少2个预设进行对比"))
     return
   }
+  if (comparePresets.value.some(i => !ps.presets[i])) {
+    ElMessage.warning(t("预设不存在，请先保存预设后再对比"))
+    return
+  }
 
   compareNames.value = comparePresets.value.map(i => ps.presets[i]?.name || `预设${i}`)
   compareIdxA.value = ps.presetIndex
