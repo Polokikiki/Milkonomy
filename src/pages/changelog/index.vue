@@ -10,8 +10,58 @@ const { locale, t } = useI18n()
     <h2 class="changelog-header">
       {{ t("更新日志") }}<PolokikiBadge />
     </h2>
-    <!-- ================== v2.9.0 ================== -->
+    <!-- ================== v2.9.1 ================== -->
     <details open>
+      <summary style="cursor:pointer;font-weight:bold;font-size:18px;margin:16px 0 8px">
+        v2.9.1 — 2026-12-22
+      </summary>
+      <div style="padding-left:16px">
+        <template v-if="locale !== 'en'">
+          <p><strong>一、采集类利润估算修正（重要）</strong></p>
+          <ol>
+            <li>采集的产量和利润之前算得不准，现在已修正。只要有采集加成（采集茶、采集加成装备，或自带加成的预设），采集类条目的利润就会和之前不一样：按默认预设，首页利润榜有三十多条采集条目上调 5%～13%；「装备优化」页里采集相关装备的「提升量」也会跟着变。</li>
+          </ol>
+          <p><strong>二、「链条自定义」测试版增强</strong></p>
+          <ol>
+            <li>自制上游：物品的获取方式新增「自制」选项（自制·制作 / 自制·分解 / 自制·转化），选中后会在上方自动长出生产它的步骤，可以一层层继续往上加。想退回购买：右键点击上方的紫色节点，选「删除节点」。</li>
+            <li>卖点对比：新增面板，列出「做到这一步就卖出」时整条链的每小时利润（沿途的副产品照常卖出），方便比较卖哪一步最划算。</li>
+            <li>导出码更短：长链路方案的导出码明显变短，以前的旧码仍然可以导入；粘贴了不对的导入码会提示「导入码无效」，不会再清空当前画布。</li>
+            <li>修复：添加物品或选「自制」后，节点不再叠在一起。</li>
+          </ol>
+          <p><strong>三、问题修复</strong></p>
+          <ol>
+            <li>配装对比：预设不足两个时点「对比」会导致页面报错，现在会提示「预设不存在，请先保存预设后再对比」（涉及 8 个页面）。</li>
+            <li>贤者镜计算：披风等没有市价的物品，成本不再显示成异常数字，并提示「该物品无市价，请手动填写价格」；勾选「制作装备」后，方案里有没市价的材料时会提示这部分成本未计入。</li>
+            <li>「贤者路径计算」页勾选「买材料自制」后：材料按你喝了工匠茶的用量计算，茶水钱也计入成本，和首页一致。</li>
+            <li>卷轴开关补充了说明：勾选后卷轴的效果会算进利润；卷轴不能交易、没有市价，所以不计成本。</li>
+            <li>「继承打野工具」（冲S魔）排行榜：可以按售价上下限筛选；没有导入自己的强化数据时，页面会提醒当前是按默认数据计算。</li>
+          </ol>
+        </template>
+        <template v-else>
+          <p><strong>1. Gathering profit estimates corrected (important)</strong></p>
+          <ol>
+            <li>Gathering output and profit used to be estimated incorrectly and are now corrected. Whenever there is a gathering bonus (gathering tea, gathering-bonus gear, or a preset that includes one), gathering entries show a different profit than before: under the default preset, thirty-odd gathering entries on the homepage leaderboard go up by 5–13%, and the "gain" of gathering-related gear on the Gear Optimizer page changes accordingly.</li>
+          </ol>
+          <p><strong>2. "Custom Chain" (beta) enhancements</strong></p>
+          <ol>
+            <li>Self-craft upstream: the obtain dropdown gains "Self-craft" options (Self-craft · Crafting / Decompose / Transmute). Picking one grows the step that produces the item above it, and you can keep going up layer by layer. To go back to buying, right-click the purple node above and delete it.</li>
+            <li>Sell-point comparison: a new panel lists the whole-chain profit per hour for "sell at this step" (by-products along the way are sold as usual), so you can compare which step is best to sell at.</li>
+            <li>Shorter share codes: export codes for long chains are much shorter, and old codes still import. Pasting a wrong code now shows "Invalid import code" instead of clearing the canvas.</li>
+            <li>Fix: nodes no longer stack on top of each other after adding an item or picking Self-craft.</li>
+          </ol>
+          <p><strong>3. Bug fixes</strong></p>
+          <ol>
+            <li>Gear comparison: clicking "Compare" with fewer than two presets crashed the page; it now shows "Preset not found. Save presets before comparing." (8 pages).</li>
+            <li>Philosopher: capes and other items without a market price no longer produce odd cost totals, and a "This item has no market price, please enter one manually" hint appears; with "Craft gear" on, a hint says when priceless materials are left out of the cost.</li>
+            <li>"Philosopher's Path" page with "Buy materials &amp; craft" on: material amounts now follow your artisan tea and the tea cost is included, same as the homepage.</li>
+            <li>The scroll toggle now has a note: checked scrolls count toward profit; scrolls are untradeable and have no market price, so no cost is added.</li>
+            <li>"Inherit Jungle Tools" leaderboard: filter by sale price min/max; a warning appears when your own enhancing data has not been imported.</li>
+          </ol>
+        </template>
+      </div>
+    </details>
+    <!-- ================== v2.9.0 ================== -->
+    <details>
       <summary style="cursor:pointer;font-weight:bold;font-size:18px;margin:16px 0 8px">
         v2.9.0 — 2026-10-09
       </summary>
