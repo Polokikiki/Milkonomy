@@ -6,6 +6,7 @@ import ActionConfig from "@/pages/dashboard/components/ActionConfig.vue"
 import GameInfo from "@/pages/dashboard/components/GameInfo.vue"
 import ManualPriceCard from "@/pages/dashboard/components/ManualPriceCard.vue"
 import { usePlayerStore } from "@/pinia/stores/player"
+import ExitComparePanel from "./components/ExitComparePanel.vue"
 import NodeCanvas from "./components/NodeCanvas.vue"
 import TimeSharePanel from "./components/TimeSharePanel.vue"
 import UpupPanel from "./components/UpupPanel.vue"
@@ -188,6 +189,7 @@ function onClearAll() {
 
       <!-- 用时占比（配平后显示） -->
       <TimeSharePanel v-show="!isShot" :steps="graph.steps.value" />
+      <ExitComparePanel v-show="!isShot" :graph="graph" />
 
       <!-- 自定义价格（与首页共用同一价格存储，默认折叠） -->
       <el-collapse class="mt-5">
@@ -218,6 +220,12 @@ function onClearAll() {
         </div>
         <div class="guide-line">
           {{ t('绿色节点可以与红色节点相连，非环则合并，形成环则会有限递归计算') }}
+        </div>
+        <div class="guide-line">
+          {{ t('获取方式选「自制」可以在物品上方自动长出生产它的节点，一层层往上加；想退回购买，右键点击上方的紫色节点，选「删除节点」即可') }}
+        </div>
+        <div class="guide-line">
+          {{ t('从一个节点的产出引脚按住拖到另一个节点的输入引脚可以手动连线（同名绿红相连会自动合并）') }}
         </div>
         <div class="guide-line">
           {{ t('炼金的例子：想要点金太阳石，添加物品太阳石和处理节点') }}
