@@ -195,6 +195,7 @@ export default defineConfig(({ mode }) => {
       // fetch /@vite/env 的 RPC 上 60 秒超时吊死（Node 22/24 皆然，2026-11-01 实测；
       // 显式路径清单正常）。新增测试文件时需手动补进本清单
       include: [
+        "tests/action-experience.test.ts",
         "tests/components/Notify.test.ts",
         "tests/demo.test.ts",
         "tests/gen-preset-plans.test.ts",
@@ -203,6 +204,7 @@ export default defineConfig(({ mode }) => {
         "tests/repro-b13-caliber.test.ts",
         "tests/repro-chain-caliber.test.ts",
         "tests/repro-upgrade.test.ts",
+        "tests/talisman-cost.test.ts",
         "tests/utils/handleSearch.test.ts",
         "tests/utils/validate.test.ts"
       ],

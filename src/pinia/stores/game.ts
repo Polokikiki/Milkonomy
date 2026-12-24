@@ -42,7 +42,9 @@ export const EQUIPMENT_LIST = [
   "off_hand",
   "pouch",
   // 'main_hand'
-  "charm"
+  "charm",
+  // 腰带：装符石的新槽位，本身没有生活属性
+  "belt"
 ] as const
 
 export const COMMUNITY_BUFF_LIST = [

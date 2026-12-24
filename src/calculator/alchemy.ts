@@ -1,6 +1,6 @@
 import type { CalculatorConfig, Ingredient, Product } from "."
 import { getAlchemyDecomposeEnhancingEssenceOutput, getAlchemyEssenceDropTable, getAlchemyRareDropTable, getCatalystAskOf, getCoinifyExp, getCoinifyTimeCost, getDecomposeExp, getDecomposeTimeCost, getPriceOf, getTransmuteExp, getTransmuteTimeCost } from "@/common/apis/game"
-import { getAlchemySuccessRatio, getBuffOf, getTeaIngredientList } from "@/common/apis/player"
+import { getAlchemySuccessRatio, getBuffOf, getExpMultiplierOf, getTeaIngredientList } from "@/common/apis/player"
 import { getTrans } from "@/locales"
 import { COIN_HRID } from "@/pinia/stores/game"
 import Calculator from "."
@@ -40,7 +40,7 @@ abstract class AlchemyCalculator extends Calculator {
 
   get exp(): number {
     const sr = this.successRate
-    return this.baseExp * (1 + getBuffOf(this.action, "Experience")) * (sr + 0.1 * (1 - sr))
+    return this.baseExp * getExpMultiplierOf(this.action) * (sr + 0.1 * (1 - sr))
   }
 }
 

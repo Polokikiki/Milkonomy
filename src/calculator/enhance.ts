@@ -3,7 +3,7 @@ import * as Format from "@@/utils/format"
 import * as math from "mathjs"
 import { getEnhancelateCache, getEnhancementExp, getEnhanceTimeCost, getEnhancingEssenceDropTable, getEnhancingRareDropTable, getGameDataApi, getItemDetailOf, getPriceOf, setEnhancelateCache } from "@/common/apis/game"
 import { guardedPriceOf } from "@/common/apis/game/priceGuard"
-import { getBuffOf, getEnhanceSuccessRatio, getTeaIngredientList } from "@/common/apis/player"
+import { getBuffOf, getEnhanceSuccessRatio, getExpMultiplierOf, getTeaIngredientList } from "@/common/apis/player"
 import { SELL_TAX_FACTOR } from "@/common/constants/market"
 import { getTrans } from "@/locales"
 import Calculator from "."
@@ -352,7 +352,7 @@ export class EnhanceCalculator extends Calculator {
 
   get exp(): number {
     const { exp, actions } = this.enhancelate()
-    const totalExp = exp * (1 + getBuffOf(this.action, "Experience"))
+    const totalExp = exp * getExpMultiplierOf(this.action)
     return totalExp / actions
   }
 

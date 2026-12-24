@@ -144,6 +144,25 @@ export const publicRoutes: RouteRecordRaw[] = [
   {
     path: "/",
     component: Layouts,
+    redirect: "/talisman",
+    children: [
+      {
+        path: "talisman",
+        component: () => import("@/pages/talisman/index.vue"),
+        name: "Talisman",
+        meta: {
+          title: t("符石计算器"),
+          itemIconHrid: "/items/basic_talisman_core",
+          affix: false,
+          /** 符石系统还在测试服，侧栏标题旁显示「测试版」角标 */
+          beta: true
+        }
+      }
+    ]
+  },
+  {
+    path: "/",
+    component: Layouts,
     redirect: "/junglerit",
     meta: {
       title: t("强化工具"),

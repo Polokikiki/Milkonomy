@@ -300,7 +300,8 @@ export function buildBuffMap(config: ActionConfig): BuffMap {
       const item = getItemDetailOf(eq.hrid!)
       item.equipmentDetail?.noncombatStats && Object.entries(item.equipmentDetail.noncombatStats).forEach(([key, value]) => {
         const bonus = item.equipmentDetail?.noncombatEnhancementBonuses[key as NoncombatStatsProp]
-        buffs[key as NoncombatStatsProp] = (buffs[key as NoncombatStatsProp] || 0) + value + ((bonus || 0) * (enhanceMultiplier[eq.enhanceLevel || 0]))
+        const prop = gearExperiencePropOf(key)
+        buffs[prop] = (buffs[prop] || 0) + value + ((bonus || 0) * (enhanceMultiplier[eq.enhanceLevel || 0]))
       })
     }
   }
@@ -495,6 +496,9 @@ function getNoncombatStatsKeyByBuffType(typeHrid: string): NoncombatStatsKey | u
   if (typeHrid === "/buff_types/wisdom") {
     return "Experience"
   }
+  if (typeHrid === "/buff_types/action_experience") {
+    return "ActionExperience"
+  }
   if (typeHrid === "/buff_types/gathering") {
     return "Gathering"
   }
@@ -526,10 +530,17 @@ function getActionScopedEquipmentBuffEntries(
     const prop = key as NoncombatStatsProp
     return isActionScopedProp(prop, action) || isGlobalNoncombatProp(prop)
   }).map(([key, value]) => {
-    const prop = key as NoncombatStatsProp
-    const bonus = noncombatEnhancementBonuses[prop] || 0
-    return [prop, value + bonus * enhanceMultiplier[enhanceLevel]] as const
+    const bonus = noncombatEnhancementBonuses[key as NoncombatStatsProp] || 0
+    return [gearExperiencePropOf(key), value + bonus * enhanceMultiplier[enhanceLevel]] as const
   })
+}
+
+/**
+ * 装备提供的专业经验（如挤奶经验）是独立的「行动经验」倍率，与通用「经验」相乘而不相加（游戏 2026-12-24 更新）；
+ * 通用的 skillingExperience 仍按「经验」相加
+ */
+function gearExperiencePropOf(key: string): NoncombatStatsProp {
+  return (key.endsWith("Experience") && key !== "skillingExperience" ? key.replace(/Experience$/, "ActionExperience") : key) as NoncombatStatsProp
 }
 
 function isActionScopedProp(prop: NoncombatStatsProp, action: Action) {
@@ -542,6 +553,11 @@ function isGlobalNoncombatProp(prop: NoncombatStatsProp) {
 
 export function getBuffOf(action: Action, key: NoncombatStatsKey) {
   return (buffs[`${action}${key}`] || 0) + (buffs[`skilling${key}`] || 0)
+}
+
+/** 经验倍率 = (1 + 通用「经验」) × (1 + 装备提供的「行动经验」) */
+export function getExpMultiplierOf(action: Action) {
+  return (1 + getBuffOf(action, "Experience")) * (1 + getBuffOf(action, "ActionExperience"))
 }
 
 /**

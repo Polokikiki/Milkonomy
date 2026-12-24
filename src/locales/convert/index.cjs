@@ -12,6 +12,11 @@ trans = JSON.parse(trans)
 const output = {}
 for (const item_id of Object.keys(trans)) {
   console.log("item_id", item_id)
+  // 词典里可能有 data.json 还没有的物品（例如尚未上线的内容），跳过而不是报错
+  if (!data.itemDetailMap[item_id]) {
+    console.warn("不在 data.json 里，跳过", item_id)
+    continue
+  }
   const item_name = data.itemDetailMap[item_id].name
   output[item_name] = trans[item_id]
 }
