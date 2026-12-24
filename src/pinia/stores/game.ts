@@ -5,7 +5,7 @@ import type { ManufactureCalculator } from "@/calculator/manufacture"
 
 import type { WorkflowCalculator } from "@/calculator/workflow"
 import type { Action, GameData, NoncombatStatsKey } from "~/game"
-import type { Market, MarketData, MarketDataPlain, MarketItemPrice } from "~/market"
+import type { Market, MarketData, MarketDataPlain, MarketItemPrice, VolSnapshot } from "~/market"
 import { defineStore } from "pinia"
 import { getIndexedDbValue, setIndexedDbValue } from "@/common/utils/cache/indexed-db"
 import locales, { getTrans } from "@/locales"
@@ -116,7 +116,10 @@ export const useGameStore = defineStore("game", {
     enhanposerCache: {} as { [key: string]: WorkflowCalculator[] },
     manualchemyCache: {} as { [key: string]: Calculator[] },
     superAlchemyCache: {} as { [key: string]: any[] },
-    volHistory: [] as { ts: number, v: Record<string, number> }[],
+    /** 成交量历史快照：GitHub 那份和 rt.milkonomy.top 那份合并后的结果（见 mergeVolHistory） */
+    volHistory: [] as VolSnapshot[],
+    /** 已经取过辅助数据（成交量历史 / 价格中位数）的行情时间戳，同一小时内不重复取 */
+    hourlyDataTs: 0,
     /** 近 14 天 ask/bid 滚动中位数（update-market workflow 每日生成），key = "hrid@level" */
     priceMedian: null as { ts: number, m: Record<string, { a?: number, b?: number }> } | null,
     realtimeData: null as { ts: number, data: Record<string, { a: number, b: number, t: number }> } | null,
@@ -284,22 +287,41 @@ export const useGameStore = defineStore("game", {
       const sameTimestamp = this.marketData?.timestamp && this.marketData?.timestamp === newMarketData.timestamp
       // 兼容：老缓存 marketData 里没有 avg/vol 字段，但 timestamp 可能相同，导致无法触发结构升级
       if (sameTimestamp && hasAvgVolFields(this.marketData)) {
+        this.loadHourlyData(newMarketData.timestamp)
         return
       }
 
       this.marketData = await updateMarketData(this.marketData, newMarketData, newGameData)
       this.clearAllCaches()
+      this.loadHourlyData(newMarketData.timestamp)
+    },
 
-      // 成交量历史快照（update-market workflow 每小时生成；文件不存在时静默跳过）
-      fetch(`${url}data/vol-history.json`)
-        .then(async (res) => {
-          if (!res.ok) return
-          const hist = await res.json()
-          if (Array.isArray(hist) && hist.length > 0 && this.volHistory.length !== hist.length) {
-            this.volHistory = hist
-          }
-        })
-        .catch(() => { /* 快照尚未生成，忽略 */ })
+    /**
+     * 每小时才变一次的辅助数据：成交量历史快照 + 近 14 天价格中位数。
+     * 不能只挂在「行情时间戳变了」的分支上：启动时先用浏览器缓存的行情，同一小时内刷新页面时间戳没变，
+     * 那个分支走不到，这些数据就一直缺到下一个整点。所以每个行情时间戳取一次，拿不到的来源静默跳过
+     */
+    loadHourlyData(timestamp: number) {
+      if (this.hourlyDataTs === timestamp) return
+      this.hourlyDataTs = timestamp
+      const url = import.meta.env.MODE === "development" ? "/" : "./"
+
+      // 成交量历史快照，两处来源按 ts 合并（文件不存在 / 接口没上线时静默跳过）：
+      // - GitHub 那份：update-market workflow 生成，但 GitHub 不保证按时触发，一天只存到几次
+      // - rt.milkonomy.top 那份：Worker 的 cron 在每小时 :06 官方行情刷新后抓一次
+      const fetchJsonOr = async (u: string, init?: RequestInit) => {
+        const res = await fetch(u, init)
+        return res.ok ? res.json() : null
+      }
+      Promise.all([
+        fetchJsonOr(`${url}data/vol-history.json`).catch(() => null),
+        fetchJsonOr("https://rt.milkonomy.top/vol-history.json", { cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => null)
+      ]).then(([github, worker]) => {
+        const hist = mergeVolHistory(github, worker)
+        if (hist.length > 0 && !sameVolHistory(this.volHistory, hist)) {
+          this.volHistory = hist
+        }
+      })
 
       // 近 14 天价格中位数参考（update-market workflow 每日生成；文件不存在时静默跳过）
       fetch(`${url}data/market-median.json`, { cache: "no-store" })
@@ -444,6 +466,28 @@ export const useGameStore = defineStore("game", {
   }
 })
 
+/**
+ * 合并两处成交量历史：GitHub 的 data/vol-history.json 和 rt.milkonomy.top 的 Worker 快照。
+ * ts 相同的合并，按时间升序；坏条目丢弃，某个来源拿不到（null）就当没有
+ */
+export function mergeVolHistory(...sources: unknown[]): VolSnapshot[] {
+  const byTs = new Map<number, VolSnapshot>()
+  for (const list of sources) {
+    if (!Array.isArray(list)) continue
+    for (const snap of list) {
+      if (!snap || typeof snap.ts !== "number" || !Number.isFinite(snap.ts)) continue
+      if (!snap.v || typeof snap.v !== "object" || Array.isArray(snap.v)) continue
+      const cur = byTs.get(snap.ts)
+      byTs.set(snap.ts, cur ? { ts: snap.ts, v: { ...cur.v, ...snap.v } } : { ts: snap.ts, v: { ...snap.v } })
+    }
+  }
+  return [...byTs.values()].sort((a, b) => a.ts - b.ts)
+}
+
+export function sameVolHistory(a: VolSnapshot[], b: VolSnapshot[]): boolean {
+  return a.length === b.length && a.every((snap, i) => snap.ts === b[i].ts && Object.keys(snap.v).length === Object.keys(b[i].v).length)
+}
+
 function hasAvgVolFields(data: MarketData | null | undefined) {
   const market = data?.marketData
   if (!market) return false
@@ -477,6 +521,18 @@ export async function updateMarketData(oldData: MarketData | null, newData: Mark
         avg: plain.p ?? -1,
         vol: plain.v ?? -1
       }
+    }
+  }
+
+  // 官方行情本小时的原始成交量，在回填旧缓存之前记下来：成交量窗口要的是这一小时真实成交了多少，
+  // 否则回填进来的旧值会让同一个小时的成交量被算两次
+  const feedVol: Record<string, number> = {}
+  for (const hrid in newData.marketData) {
+    const levels = newData.marketData[hrid]
+    if (!levels) continue
+    for (const level in levels) {
+      const plain = levels[level]
+      if (plain && typeof plain.v === "number") feedVol[`${hrid}@${level}`] = plain.v
     }
   }
 
@@ -516,9 +572,10 @@ export async function updateMarketData(oldData: MarketData | null, newData: Mark
   //   }
   // }
 
-  const result = {
+  const result: MarketData = {
     timestamp: newData.timestamp,
-    marketData: newMarket
+    marketData: newMarket,
+    feedVol
   }
   await setMarketData(result)
 

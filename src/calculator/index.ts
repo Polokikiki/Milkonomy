@@ -293,7 +293,8 @@ export default abstract class Calculator {
   }
 
   run() {
-    const expPH = this.exp * this.actionsPH
+    const expPerAction = this.exp
+    const expPH = expPerAction * this.actionsPH
     const costPH = this.cost * this.consumePH
     const cost4MatPH = this.cost4Mat * this.consumePH
     const incomePH = this.income * this.gainPH
@@ -337,6 +338,7 @@ export default abstract class Calculator {
       timeCostFormat: Format.costTime(this.effectiveTimeCost),
       successRateFormat: Format.percent(this.successRate),
       expPH,
+      expPerAction,
       expPHFormat: Format.money(expPH),
       cost4EnhancePHFormat: Format.money(cost4EnhancePH),
       risk,

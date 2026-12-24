@@ -113,3 +113,22 @@ it("经验倍率 = (1 + 经验) × (1 + 行动经验)，采集经验按此计算
   const exp = runWithPlayerContext(withCharm, () => new GatherCalculator({ hrid: "/items/milk", project: "挤奶", action: "milking" }).exp)
   expect(exp).toBeCloseTo(getActionDetailOf("/actions/milking/cow").experienceGain!.value * 1.01 * 1.02, 12)
 }, TIMEOUT)
+
+it("冲泡榜同一预设的经验/次与经验/时一致，切换预设不会改写已算出的行", async () => {
+  const { config, getActionDetailOf, runWithPlayerContext } = await ctx
+  const { ManufactureCalculator } = await import("@/calculator/manufacture")
+  const recipe = getActionDetailOf("/actions/brewing/alchemy_tea")
+  const bare = cleanConfig(config)
+  const withCharm = structuredClone(bare)
+  withCharm.actionConfigMap.get("brewing").charm = { type: "charm", hrid: "/items/basic_brewing_charm", enhanceLevel: 0 }
+  const calculate = (preset: typeof bare) => runWithPlayerContext(preset, () => {
+    const calc = new ManufactureCalculator({ hrid: "/items/alchemy_tea", action: "brewing", project: "冲泡" })
+    calc.run()
+    return { result: calc.result, actions: calc.actionsPH }
+  })
+  const a = calculate(bare)
+  const b = calculate(withCharm)
+  expect(a.result.expPerAction).toBeCloseTo(recipe.experienceGain!.value)
+  expect(b.result.expPerAction).toBeCloseTo(recipe.experienceGain!.value * 1.02)
+  for (const row of [a, b]) expect(row.result.expPerAction * row.actions).toBeCloseTo(row.result.expPH)
+}, TIMEOUT)

@@ -26,6 +26,8 @@ export interface RequestData {
   maxItemLevel?: number
   minVolume1h?: number
   maxVolume1h?: number
+  /** 成交量窗口（小时）：成交量筛选按最近 N 小时的累计量算 */
+  volumeHours?: number
   includeRare?: boolean
   /** 逐级制作：材质链 key（裁缝分皮/布） */
   tierChainKey?: string

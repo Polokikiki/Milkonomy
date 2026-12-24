@@ -32,6 +32,12 @@ function toThousandSeparatorFast(value: number) {
   return isNegative ? `-${result}` : result
 }
 
+/** 成交量窗口的显示值：窗口里有小时没数据时，和只是下限，前面加「≥」 */
+export function volWindow(window: { vol: number, covered: number, hours: number }) {
+  if (window.vol < 0) return "-"
+  return `${window.covered < window.hours ? "≥" : ""}${number(window.vol)}`
+}
+
 export function costTime(value: number) {
   // return `${Math.floor(value / 10000000) / 100}s`
   let result = ""

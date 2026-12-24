@@ -8,6 +8,7 @@ import * as Format from "@@/utils/format"
 import { Search, Setting } from "@element-plus/icons-vue"
 import { ElMessage } from "element-plus"
 import { buildSuperTree, computeSuperAlchemy } from "@/calculator/superAlchemy"
+import { getVolOf, getVolWindow, normalizeVolHours, VOLUME_WINDOW_PRESETS } from "@/common/apis/game"
 import { getActionConfigOf } from "@/common/apis/player"
 import { usePriceStatus } from "@/common/composables/usePriceStatus"
 import { NO_TAX_FACTOR, SELL_TAX_FACTOR } from "@/common/constants/market"
@@ -32,6 +33,14 @@ const minSteps = useMemory("super-alchemy-min-steps", 1)
 const minLevel = useMemory("super-alchemy-min-level", undefined as number | undefined)
 const minProfitRate = useMemory("super-alchemy-min-profit-rate", undefined as number | undefined)
 const minVolume = useMemory("super-alchemy-min-volume", undefined as number | undefined)
+// 成交量窗口（小时）：与首页、打野工具共用同一个设置，下拉里也可以直接输入数字
+const volumeHoursRaw = useMemory("volume-window-hours", 1)
+const volumeHours = computed(() => normalizeVolHours(volumeHoursRaw.value))
+// 输入的数超出 1–24（小时快照只保留最近 25 条）或不是数时，收回合法范围
+watch(volumeHoursRaw, (value) => {
+  if (value !== volumeHours.value) volumeHoursRaw.value = volumeHours.value
+})
+const volumeLabel = computed(() => t("成交量({0}h)", [volumeHours.value]))
 const banEquipment = useMemory("super-alchemy-ban-equipment", false)
 const catalystSide = useMemory("super-alchemy-catalyst-side", "")
 
@@ -98,6 +107,10 @@ watch([
   () => useGameStore().sellStatus
 ], load, { immediate: true })
 
+function formatVolume(row: SuperAlchemyRow) {
+  return Format.volWindow(getVolWindow(row.item.hrid, 0, volumeHours.value))
+}
+
 const sortKey: Ref<Sort | undefined> = ref()
 function handleSort(sort: Sort) {
   sortKey.value = sort
@@ -110,7 +123,7 @@ const filteredRows = computed(() => {
     if (row.eval.mainPath.length < (minSteps.value || 1)) return false
     if (minLevel.value !== undefined && minLevel.value !== null && row.eval.reqLevel < minLevel.value) return false
     if (minProfitRate.value !== undefined && minProfitRate.value !== null && row.profitRate * 100 < minProfitRate.value) return false
-    if (minVolume.value !== undefined && minVolume.value !== null && (row.volume1h ?? -1) < minVolume.value) return false
+    if (minVolume.value !== undefined && minVolume.value !== null && getVolOf(row.item.hrid, 0, volumeHours.value) < minVolume.value) return false
     if (search.value && !row.eval.name.toLocaleLowerCase().includes(search.value.toLocaleLowerCase())) return false
     return true
   })
@@ -313,7 +326,11 @@ function showDetail(row: SuperAlchemyRow) {
           <el-input-number v-model="minLevel" :min="0" :max="200" :controls="false" size="small" style="width: 64px" />
           <span>{{ t('利润率') }} ≥</span>
           <el-input-number v-model="minProfitRate" :min="0" :controls="false" size="small" style="width: 64px" />&nbsp;%
-          <span>{{ t('成交量(1h)') }} ≥</span>
+          <span>{{ t('成交量窗口') }}</span>
+          <el-select v-model="volumeHoursRaw" filterable allow-create default-first-option size="small" style="width: 88px">
+            <el-option v-for="hours in VOLUME_WINDOW_PRESETS" :key="hours" :value="hours" :label="`${hours}h`" />
+          </el-select>
+          <span>{{ volumeLabel }} ≥</span>
           <el-input-number v-model="minVolume" :min="0" :controls="false" size="small" style="width: 64px" />
           <el-checkbox v-model="banEquipment">
             {{ t('排除装备') }}
@@ -334,7 +351,7 @@ function showDetail(row: SuperAlchemyRow) {
             </el-radio-button>
           </el-radio-group>
           <span>{{ t('催化剂价格') }}</span>
-          <el-select v-model="catalystSide" size="small" style="width: 100px">
+          <el-select :placeholder="t('跟随')" v-model="catalystSide" size="small" style="width: 100px">
             <el-option :label="t('跟随')" value="" />
             <el-option :label="t('左价')" value="ask" />
             <el-option :label="t('右价')" value="bid" />
@@ -376,7 +393,7 @@ function showDetail(row: SuperAlchemyRow) {
                   { key: 'profitRate', label: '利润率' },
                   { key: 'timePer', label: '耗时 / 件' },
                   { key: 'buyPrice', label: '购入价' },
-                  { key: 'vol', label: '成交量(1h)' },
+                  { key: 'vol', label: volumeLabel },
                 ]" :visible="columnVisible" :order="columnOrder"
               >
                 <template #reference>
@@ -434,9 +451,9 @@ function showDetail(row: SuperAlchemyRow) {
                 {{ Format.money(row.ask) }}
               </template>
             </el-table-column>
-            <el-table-column v-if="colKey === 'vol' && columnVisible.vol" :label="t('成交量(1h)')" align="center" min-width="100">
+            <el-table-column v-if="colKey === 'vol' && columnVisible.vol" :label="volumeLabel" align="center" min-width="100">
               <template #default="{ row }">
-                {{ row.volume1h >= 0 ? Format.number(row.volume1h) : "-" }}
+                {{ formatVolume(row) }}
               </template>
             </el-table-column>
           </template>

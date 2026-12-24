@@ -7,7 +7,7 @@ import { ElMessage, ElMessageBox, type FormInstance, type Sort, ClickOutside as 
 import { cloneDeep, debounce } from "lodash-es"
 import { useRouter } from "vue-router"
 
-import { getPriceOf } from "@/common/apis/game"
+import { getVolWindow, normalizeVolHours, VOLUME_WINDOW_PRESETS } from "@/common/apis/game"
 import { getDataApi as getJungleDataApi } from "@/common/apis/jungle"
 import { getDataApi as getSuperJungleDataApi } from "@/common/apis/jungle/junglest"
 import { isDefaultEnhancingConfigActive } from "@/common/apis/player"
@@ -58,6 +58,13 @@ watch(showCompareSelector, (val) => {
 
 const ldSearchFormRef = ref<FormInstance | null>(null)
 const dataSource = useMemory("jungle-data-source", { type: "jungle" })
+// 成交量窗口（小时）：与首页、超级强化计算共用同一个设置，下拉里也可以直接输入数字
+const volumeHoursRaw = useMemory("volume-window-hours", 1)
+const volumeHours = computed(() => normalizeVolHours(volumeHoursRaw.value))
+// 输入的数超出 1–24（小时快照只保留最近 25 条）或不是数时，收回合法范围
+watch(volumeHoursRaw, (value) => {
+  if (value !== volumeHours.value) volumeHoursRaw.value = volumeHours.value
+})
 
 // 列设置：勾选显隐 + 拖拽排序（与首页/炼金同款）
 const jgColumnVisible = useMemory("jg-column-visible", {
@@ -440,11 +447,14 @@ function goToEnhancer(row: any) {
   })
 }
 
+// 列名、筛选项都跟着窗口变：成交量(6h) 这样。列设置面板拿到的也是这个名字
+// （面板会对它再调一次 t()，查不到就原样返回）
+const volumeLabel = computed(() => t("成交量({0}h)", [volumeHours.value]))
+
 function formatVolume1h(row: any) {
   const hrid = row?.hrid
   const level = row?.calculator?.enhanceLevel ?? 0
-  const vol = getPriceOf(hrid, level).vol ?? -1
-  return vol < 0 ? "-" : Format.number(vol)
+  return Format.volWindow(getVolWindow(hrid, level, volumeHours.value))
 }
 
 function formatExpectedTime(row: any) {
@@ -616,6 +626,11 @@ const isSuperJungle = computed(() => dataSource.value.type === "junglest")
                 <el-form-item :label="`${t('风险')} ≤`">
                   <el-input-number style="width:80px" v-model="ldSearchData.maxRisk" clearable @change="handleSearchLD" :controls="false" />
                 </el-form-item>
+                <el-form-item :label="t('成交量窗口')">
+                  <el-select v-model="volumeHoursRaw" filterable allow-create default-first-option style="width: 96px">
+                    <el-option v-for="hours in VOLUME_WINDOW_PRESETS" :key="hours" :value="hours" :label="`${hours}h`" />
+                  </el-select>
+                </el-form-item>
               </div>
 
               <el-form-item v-if="!isSuperJungle">
@@ -736,7 +751,7 @@ const isSuperJungle = computed(() => dataSource.value.type === "junglest")
                       { key: 'profitRate', label: '利润率' },
                       { key: 'profitPP', label: '利润 / 次' },
                       { key: 'sellPrice', label: '售价' },
-                      { key: 'vol', label: '成交量(1h)' },
+                      { key: 'vol', label: volumeLabel },
                       { key: 'expTime', label: '期望耗时' },
                       { key: 'toEnhancer', label: '到强化工具中查看' },
                       { key: 'detail', label: '详情' },
@@ -899,7 +914,7 @@ const isSuperJungle = computed(() => dataSource.value.type === "junglest")
                   </template>
                 </el-table-column>
 
-                <el-table-column v-if="colKey === 'vol' && jgColumnVisible.vol" :label="t('成交量(1h)')" align="center" min-width="120">
+                <el-table-column v-if="colKey === 'vol' && jgColumnVisible.vol" :label="volumeLabel" align="center" min-width="120">
                   <template #default="{ row }">
                     {{ formatVolume1h(row) }}
                   </template>

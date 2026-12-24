@@ -347,8 +347,11 @@ export function buildBuffMap(config: ActionConfig): BuffMap {
   for (const equipment of EQUIPMENT_LIST) {
     const eq = config.specialEquimentMap.get(equipment) ?? defaultPlayerConfig.specialEquimentMap.get(equipment)!
     if (eq && eq.hrid) {
+      // 当前游戏数据里没有这件装备时跳过（例如数据还没同步到新版时，导进来的腰带）
       const item = getItemDetailOf(eq.hrid!)
-      item.equipmentDetail?.noncombatStats && Object.entries(item.equipmentDetail.noncombatStats).forEach(([key, value]) => {
+      const noncombatStats = item?.equipmentDetail?.noncombatStats
+      if (!noncombatStats) continue
+      Object.entries(noncombatStats).forEach(([key, value]) => {
         const bonus = item.equipmentDetail?.noncombatEnhancementBonuses[key as NoncombatStatsProp]
         const prop = gearExperiencePropOf(key)
         buffs[prop] = (buffs[prop] || 0) + value + ((bonus || 0) * (enhanceMultiplier[eq.enhanceLevel || 0]))

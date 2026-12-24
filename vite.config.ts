@@ -208,6 +208,7 @@ export default defineConfig(({ mode }) => {
         "tests/repro-upgrade.test.ts",
         "tests/talisman-cost.test.ts",
         "tests/talisman-preset.test.ts",
+        "tests/volume-window.test.ts",
         "tests/utils/handleSearch.test.ts",
         "tests/utils/validate.test.ts"
       ],

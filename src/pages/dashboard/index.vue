@@ -9,7 +9,7 @@ import { ElMessage, ElMessageBox, type FormInstance, type Sort } from "element-p
 import { cloneDeep, debounce } from "lodash-es"
 
 import { addFavoriteApi, deleteFavoriteApi, getFavoriteDataApi } from "@/common/apis/favorite"
-import { getPriceOf } from "@/common/apis/game"
+import { getVolWindow, normalizeVolHours, VOLUME_WINDOW_PRESETS } from "@/common/apis/game"
 import { getActionConfigOf } from "@/common/apis/player"
 import { useMemory } from "@/common/composables/useMemory"
 import { usePriceStatus } from "@/common/composables/usePriceStatus"
@@ -42,6 +42,7 @@ const ldColumnVisible = useMemory("ld-column-visible", {
   profitRate: true,
   profitPP: true,
   expPH: true,
+  expPerAction: true,
   vol: true,
   detail: true,
   favorite: true
@@ -54,10 +55,21 @@ const ldColumnOrder = useMemory("ld-column-order", [
   "profitRate",
   "profitPP",
   "expPH",
+  "expPerAction",
   "vol",
   "detail",
   "favorite"
 ])
+
+// 旧列顺序存为数组，useMemory 不会自动补列。
+if (!ldColumnOrder.value.includes("expPerAction")) {
+  ldColumnOrder.value.splice(ldColumnOrder.value.indexOf("expPH") + 1, 0, "expPerAction")
+}
+
+const xpNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+function formatExpPerAction(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) ? xpNumber.format(value) : "—"
+}
 
 // 预设对比 (N-way)
 const isComparing = ref(false)
@@ -158,7 +170,7 @@ async function captureCompareMap(): Promise<Record<string, Calculator>> {
     fullList: true
   })
   const map: Record<string, Calculator> = {}
-  for (const item of data.list) map[item.key] = item
+  for (const item of data.list) map[compareRowKey(item)] = item
   return map
 }
 
@@ -174,6 +186,10 @@ watch(leaderboardData, () => {
   }
 })
 
+function compareRowKey(row: Calculator) {
+  return `${row.id}:${row.catalystRank ?? ""}`
+}
+
 function exitCompare() {
   isComparing.value = false
   compareDataSets.value = []
@@ -186,7 +202,7 @@ const displayLeaderboardData = computed(() => {
     const dataSets = compareDataSets.value
     const result: any = { ...row, _compareData: [] as (Calculator | null)[] }
     for (const ds of dataSets) {
-      result._compareData.push(ds[row.key] || null)
+      result._compareData.push(ds[compareRowKey(row)] || null)
     }
     return result
   })
@@ -213,6 +229,13 @@ const ldSearchData = useMemory("dashboard-leaderboard-search-data", {
 const includeTax = useMemory("dashboard-include-tax", true)
 const includeRare = useMemory("dashboard-include-rare", true)
 const crossStepBalance = useMemory("dashboard-cross-step-balance", false)
+// 成交量窗口（小时）：与打野工具、超级强化计算共用同一个设置，下拉里也可以直接输入数字
+const volumeHoursRaw = useMemory("volume-window-hours", 1)
+const volumeHours = computed(() => normalizeVolHours(volumeHoursRaw.value))
+// 输入的数超出 1–24（小时快照只保留最近 25 条）或不是数时，收回合法范围
+watch(volumeHoursRaw, (value) => {
+  if (value !== volumeHours.value) volumeHoursRaw.value = volumeHours.value
+})
 
 const loadingLD = ref(false)
 
@@ -224,6 +247,7 @@ const getLeaderboardData = debounce(() => {
     includeTax: includeTax.value,
     includeRare: includeRare.value,
     crossStepBalance: crossStepBalance.value,
+    volumeHours: volumeHours.value,
     ...ldSearchData.value,
     sort: sortLD.value
   }).then((data) => {
@@ -257,7 +281,8 @@ watch([
   () => useGameStore().marketData,
   () => usePlayerStore().config,
   () => useGameStore().buyStatus,
-  () => useGameStore().sellStatus
+  () => useGameStore().sellStatus,
+  () => volumeHours.value
 ], getLeaderboardData, { immediate: true })
 
 const { paginationData: paginationDataMN, handleCurrentChange: handleCurrentChangeFR, handleSizeChange: handleSizeChangeFR } = usePagination({}, "dashboard-favorite-pagination")
@@ -280,6 +305,7 @@ function getFavoriteData() {
     includeTax: includeTax.value,
     includeRare: includeRare.value,
     crossStepBalance: crossStepBalance.value,
+    volumeHours: volumeHours.value,
     ...frSearchData.value
   }).then((data) => {
     paginationDataMN.total = data.total
@@ -309,7 +335,8 @@ watch([
   () => useGameStore().marketData,
   () => usePlayerStore().config,
   () => useGameStore().buyStatus,
-  () => useGameStore().sellStatus
+  () => useGameStore().sellStatus,
+  () => volumeHours.value
 ], getFavoriteData, { immediate: true })
 
 // #endregion
@@ -410,11 +437,14 @@ function handleTierChainChange() {
   handleSearchLD()
 }
 
+// 列名、筛选项都跟着窗口变：成交量(6h) 这样。列设置面板拿到的也是这个名字
+// （面板会对它再调一次 t()，查不到就原样返回）
+const volumeLabel = computed(() => t("成交量({0}h)", [volumeHours.value]))
+
 function formatVolume1h(row: any) {
   const hrid = row?.hrid
   const level = row?.calculator?.enhanceLevel ?? row?.enhanceLevel ?? 0
-  const vol = getPriceOf(hrid, level).vol ?? -1
-  return vol < 0 ? "-" : Format.number(vol)
+  return Format.volWindow(getVolWindow(hrid, level, volumeHours.value))
 }
 
 const onPriceStatusChange = usePriceStatus("dashboard-price-status")
@@ -548,7 +578,13 @@ const onPriceStatusChange = usePriceStatus("dashboard-price-status")
                 />
               </el-form-item>
 
-              <el-form-item :label="`${t('成交量(1h)')} ≥`">
+              <el-form-item :label="t('成交量窗口')">
+                <el-select v-model="volumeHoursRaw" filterable allow-create default-first-option style="width: 96px;">
+                  <el-option v-for="hours in VOLUME_WINDOW_PRESETS" :key="hours" :value="hours" :label="`${hours}h`" />
+                </el-select>
+              </el-form-item>
+
+              <el-form-item :label="`${volumeLabel} ≥`">
                 <el-input-number
                   v-model="ldSearchData.minVolume1h"
                   :min="0"
@@ -558,7 +594,7 @@ const onPriceStatusChange = usePriceStatus("dashboard-price-status")
                 />
               </el-form-item>
 
-              <el-form-item :label="`${t('成交量(1h)')} ≤`">
+              <el-form-item :label="`${volumeLabel} ≤`">
                 <el-input-number
                   v-model="ldSearchData.maxVolume1h"
                   :min="0"
@@ -639,7 +675,8 @@ const onPriceStatusChange = usePriceStatus("dashboard-price-status")
                       { key: 'profitRate', label: '利润率' },
                       { key: 'profitPP', label: '利润 / 次' },
                       { key: 'expPH', label: '经验 / h' },
-                      { key: 'vol', label: '成交量(1h)' },
+                      { key: 'expPerAction', label: '经验 / 次' },
+                      { key: 'vol', label: volumeLabel },
                       { key: 'detail', label: '详情' },
                       { key: 'favorite', label: '收藏' },
                     ]" :visible="ldColumnVisible" :order="ldColumnOrder"
@@ -759,7 +796,28 @@ const onPriceStatusChange = usePriceStatus("dashboard-price-status")
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column v-if="colKey === 'vol' && ldColumnVisible.vol" :label="t('成交量(1h)')" align="center" min-width="120">
+                <el-table-column v-if="colKey === 'expPerAction' && ldColumnVisible.expPerAction" prop="result.expPerAction" sortable="custom" :sort-orders="['descending', null]" :label="t('经验 / 次')" align="center" min-width="120">
+                  <template #default="{ row }">
+                    <template v-if="isComparing && row._compareData?.length">
+                      <template v-for="(cd, ci) in row._compareData" :key="ci">
+                        <span v-if="ci > 0"> / </span>
+                        <span :style="{ color: ['#409eff', '#e6a23c', '#16ab1b', '#f56c6c', '#909399'][ci % 5] }">{{ formatExpPerAction(cd?.result.expPerAction) }}</span>
+                      </template>
+                    </template>
+                    <span v-else>{{ formatExpPerAction(row.result.expPerAction) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="colKey === 'vol' && ldColumnVisible.vol" :label="volumeLabel" align="center" min-width="120">
+                  <template v-if="volumeHours > 1" #header>
+                    <div style="display: flex; justify-content: center; align-items: center; gap: 5px">
+                      <div>{{ volumeLabel }}</div>
+                      <el-tooltip placement="top" effect="light" :content="t('带 ≥ 的数值只统计了窗口内有数据的小时（网站不是每个小时都存到成交量）')">
+                        <el-icon>
+                          <Warning />
+                        </el-icon>
+                      </el-tooltip>
+                    </div>
+                  </template>
                   <template #default="{ row }">
                     <span>{{ formatVolume1h(row) }}</span>
                   </template>
@@ -833,7 +891,13 @@ const onPriceStatusChange = usePriceStatus("dashboard-price-status")
                 </el-checkbox>
               </el-form-item>
 
-              <el-form-item :label="`${t('成交量(1h)')} ≥`">
+              <el-form-item :label="t('成交量窗口')">
+                <el-select v-model="volumeHoursRaw" filterable allow-create default-first-option style="width: 96px;">
+                  <el-option v-for="hours in VOLUME_WINDOW_PRESETS" :key="hours" :value="hours" :label="`${hours}h`" />
+                </el-select>
+              </el-form-item>
+
+              <el-form-item :label="`${volumeLabel} ≥`">
                 <el-input-number
                   v-model="frSearchData.minVolume1h"
                   :min="0"
@@ -843,7 +907,7 @@ const onPriceStatusChange = usePriceStatus("dashboard-price-status")
                 />
               </el-form-item>
 
-              <el-form-item :label="`${t('成交量(1h)')} ≤`">
+              <el-form-item :label="`${volumeLabel} ≤`">
                 <el-input-number
                   v-model="frSearchData.maxVolume1h"
                   :min="0"
@@ -880,6 +944,11 @@ const onPriceStatusChange = usePriceStatus("dashboard-price-status")
               </el-table-column>
               <el-table-column prop="result.profitPHFormat" :label="t('利润 / h')" align="center" min-width="120" />
               <el-table-column prop="result.expPHFormat" :label="t('经验 / h')" align="center" min-width="120" />
+              <el-table-column :label="t('经验 / 次')" align="center" min-width="120">
+                <template #default="{ row }">
+                  {{ formatExpPerAction(row.result.expPerAction) }}
+                </template>
+              </el-table-column>
               <el-table-column prop="result.profitRateFormat" :label="t('利润率')" align="center" min-width="120" />
               <el-table-column align="center" min-width="120">
                 <template #header>
@@ -905,7 +974,7 @@ const onPriceStatusChange = usePriceStatus("dashboard-price-status")
                   </span>
                 </template>
               </el-table-column>
-              <el-table-column :label="t('成交量(1h)')" align="center" min-width="120">
+              <el-table-column :label="volumeLabel" align="center" min-width="120">
                 <template #default="{ row }">
                   {{ formatVolume1h(row) }}
                 </template>

@@ -508,16 +508,67 @@ export function getTransmuteExp(item: ItemDetail) {
 
 // #endregion
 
-/** 多窗口成交量：1h = 当前市场数据；N小时 = 最近 N 条小时快照求和 */
-export function getVolOf(hrid: string, level: number = 0, hours: number = 1): number {
-  if (hours <= 1) return getPriceOf(hrid, level).vol ?? -1
-  const hist = useGameStoreOutside().volHistory
-  if (!hist || hist.length === 0) return -1
-  let sum = 0
-  for (const snap of hist.slice(-hours)) {
-    sum += snap.v?.[`${hrid}@${level}`] || 0
+/** 成交量窗口的快捷选项（小时）。小时快照只保留最近 25 条，所以窗口最长 24 小时 */
+export const VOLUME_WINDOW_PRESETS = [1, 2, 3, 4, 6, 8, 12, 24]
+export const VOLUME_WINDOW_MAX = 24
+
+/** 把用户选的窗口规整成 1..24 的整数小时；不是数就按 1 小时 */
+export function normalizeVolHours(value: unknown): number {
+  const hours = Math.round(Number(value))
+  if (!Number.isFinite(hours)) return 1
+  return Math.min(VOLUME_WINDOW_MAX, Math.max(1, hours))
+}
+
+export interface VolWindow {
+  /** 窗口内有数据的小时之和；一个小时都没有为 -1 */
+  vol: number
+  /** 窗口里有数据的小时数；小于 hours 时 vol 只是下限 */
+  covered: number
+  /** 窗口小时数 */
+  hours: number
+}
+
+/**
+ * 成交量窗口 = 截至当前行情的最近 hours 个整点小时。
+ * - 当前这一小时取官方行情的原始成交量（marketData.feedVol），不是回填过旧缓存的那个值；
+ * - 其余小时取 update-market 留下的快照，只有时间戳正好落在窗口里的才算。定时任务名义上每小时跑，
+ *   实际隔几个小时才存一次，「最近 N 条快照」并不等于「最近 N 小时」；
+ * - 有快照、或当前行情里有这个物品，但没有 v：那一小时没有成交，按 0 计。
+ */
+export function getVolWindow(hrid: string, level: number = 0, hours: number = 1): VolWindow {
+  const store = useGameStoreOutside()
+  const key = `${hrid}@${level}`
+  const currentTs = store.marketData?.timestamp || 0
+  const currentEntry = getMarketDataApi().marketData[hrid]?.[level]
+  const feedVol = store.marketData?.feedVol
+  let vol = 0
+  let covered = 0
+  if (currentTs) {
+    // 老缓存没有 feedVol：退回带回填的 vol
+    let currentValue = -1
+    if (feedVol) {
+      if (currentEntry || feedVol[key] !== undefined) currentValue = feedVol[key] ?? 0
+    } else if ((currentEntry?.vol ?? -1) >= 0) {
+      currentValue = currentEntry!.vol!
+    }
+    if (currentValue >= 0) {
+      vol += currentValue
+      covered += 1
+    }
+    const byTs = new Map((store.volHistory || []).map(snap => [snap.ts, snap]))
+    for (let k = 1; k < hours; k++) {
+      const snap = byTs.get(currentTs - k * 3600)
+      if (!snap) continue
+      vol += snap.v?.[key] ?? 0
+      covered += 1
+    }
   }
-  return sum
+  return { vol: covered ? vol : -1, covered, hours }
+}
+
+/** 多窗口成交量：1h = 当前行情的 vol（沿用带回填的旧值）；N 小时 = 窗口内有数据的小时之和，不保证每个小时都有数据 */
+export function getVolOf(hrid: string, level: number = 0, hours: number = 1): number {
+  return hours <= 1 ? (getPriceOf(hrid, level).vol ?? -1) : getVolWindow(hrid, level, hours).vol
 }
 
 /** 实时订单簿价格 */

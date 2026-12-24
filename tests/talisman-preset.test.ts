@@ -115,6 +115,17 @@ it("符石词条计入加成，并乘上腰带的符石威力", async () => {
   expect(diff(belt3, bare, "milkingEfficiency")).toBeCloseTo(GRADE_1 * 1.2, 12)
 }, TIMEOUT)
 
+it("预设里有一件当前游戏数据没有的装备（如数据还没同步到新版时的腰带）：当作没穿，不影响其它加成", async () => {
+  const { buildBuffMap, config, dataJson } = await ctx
+  const unknown = "/items/not_in_this_game_data"
+  expect(dataJson.itemDetailMap[unknown]).toBeUndefined()
+  const bare = cleanConfig(config)
+  const stale = withTalismans(structuredClone(bare), unknown, 5)
+  stale.specialEquimentMap.set("neck", { type: "neck", hrid: unknown, enhanceLevel: 3 })
+  expect(() => buildBuffMap(stale)).not.toThrow()
+  expect(buildBuffMap(stale)).toEqual(buildBuffMap(bare))
+}, TIMEOUT)
+
 it("强化腰带提高符石威力", async () => {
   const { buildBuffMap, getBeltStateOf, dataJson, config } = await ctx
   const table = dataJson.enhancementLevelTotalBonusMultiplierTable

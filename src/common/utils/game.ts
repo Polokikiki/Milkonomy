@@ -9,6 +9,7 @@ export function getTypeOf(hrid?: string) {
 export function getIconOf(hrid?: string) {
   const type = getTypeOf(hrid)
   const key = getKeyOf(hrid)
+  if (!type || !key) return undefined
   return `${import.meta.env.BASE_URL}sprites/${type}.svg#${key}`
 }
 

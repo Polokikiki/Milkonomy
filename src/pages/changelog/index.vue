@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReleaseNotes310 from "@@/components/AnnouncementBanner/ReleaseNotes310.vue"
 import PolokikiBadge from "@@/components/PolokikiBadge/index.vue"
 import { useI18n } from "vue-i18n"
 
@@ -10,6 +11,13 @@ const { locale, t } = useI18n()
     <h2 class="changelog-header">
       {{ t("更新日志") }}<PolokikiBadge />
     </h2>
+    <!-- ================== v3.1.0 ================== -->
+    <details open>
+      <summary style="cursor:pointer;font-weight:bold;font-size:18px;margin:16px 0 8px">
+        v3.1.0 — 2026-12-24
+      </summary>
+      <ReleaseNotes310 />
+    </details>
     <!-- ================== v3.0.0 ================== -->
     <details open>
       <summary style="cursor:pointer;font-weight:bold;font-size:18px;margin:16px 0 8px">
@@ -31,7 +39,7 @@ const { locale, t } = useI18n()
           </ol>
           <p><strong>三、数据与图标</strong></p>
           <ol>
-            <li>新增本次更新的 62 个物品（符石核心、各种灵珠、腰带、探索家装备、巨龙星球和星座神殿材料等）及图标，市场有人挂单后就能在首页查到。</li>
+            <li>新增本次更新的符石核心、灵珠、腰带、探索家装备和相关材料等道具及图标，市场有人挂单后就能在首页查到。</li>
           </ol>
         </template>
         <template v-else>
@@ -49,7 +57,7 @@ const { locale, t } = useI18n()
           </ol>
           <p><strong>3. Data and icons</strong></p>
           <ol>
-            <li>Added the 62 new items from this update (talisman cores, orbs, belts, Explorer's gear, Dragon Planet and Constellation Temple materials, and more) with their icons; they appear on the homepage once they are listed on the market.</li>
+            <li>Added the new talisman cores, orbs, belts, Explorer's gear, related materials, and their icons; they appear on the homepage once they are listed on the market.</li>
           </ol>
         </template>
       </div>

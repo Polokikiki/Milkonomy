@@ -1,7 +1,7 @@
 import type Calculator from "@/calculator"
 import { getTrans } from "@/locales"
 import { getEquipmentTypeOf } from "../utils/game"
-import { getPriceOf } from "./game"
+import { getVolOf, normalizeVolHours } from "./game"
 import { normalizeProject } from "./leaderboard/tierChains"
 
 export function handleSort(profitList: Calculator[], params: any) {
@@ -131,8 +131,10 @@ export function handleVolume1hSearch(profitList: Calculator[], params: any) {
 
   const minVolume1h = hasMinVolume1h ? Number(params.minVolume1h) : undefined
   const maxVolume1h = hasMaxVolume1h ? Number(params.maxVolume1h) : undefined
+  // 筛选按「成交量窗口」的累计成交量算（volumeHours，缺省 1 小时），和表格里显示的口径一致
+  const volumeHours = normalizeVolHours(params.volumeHours)
   return profitList.filter((item) => {
-    const volume1h = getPriceOf(item.hrid, item.enhanceLevel ?? 0).vol
+    const volume1h = getVolOf(item.hrid, item.enhanceLevel ?? 0, volumeHours)
     if (typeof volume1h !== "number" || volume1h < 0) return false
     return (minVolume1h === undefined || volume1h >= minVolume1h)
       && (maxVolume1h === undefined || volume1h <= maxVolume1h)

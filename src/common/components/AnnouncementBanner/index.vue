@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import PolokikiBadge from "@@/components/PolokikiBadge/index.vue"
 import { announcementConfig, dismissAnnouncement, shouldShowAnnouncement } from "@@/config/announcement"
+import ReleaseNotes310 from "./ReleaseNotes310.vue"
 
 const { t } = useI18n()
 
@@ -26,7 +27,7 @@ function handleClose() {
             {{ t(announcementConfig.message.title) }}
             <PolokikiBadge />
           </span>
-          <span class="announcement-message">{{ t(announcementConfig.message.content) }}</span>
+          <ReleaseNotes310 />
           <a
             v-if="announcementConfig.link"
             :href="announcementConfig.link.url"
@@ -87,13 +88,6 @@ function handleClose() {
   color: var(--el-color-primary);
 }
 
-.announcement-message {
-  font-size: 14px;
-  color: var(--el-text-color-regular);
-  line-height: 1.8;
-  white-space: pre-line;
-  text-align: left;
-}
 .announcement-link {
   display: inline-flex;
   align-items: center;

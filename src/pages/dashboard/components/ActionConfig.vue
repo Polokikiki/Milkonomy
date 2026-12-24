@@ -1163,15 +1163,17 @@ function processImportData(jsonStr: string, shouldMerge: boolean, mergeTargetInd
         specialEquipMap.set(equipType, { type: equipType, hrid: "", enhanceLevel: undefined })
       }
     }
-    // 腰带：没有生活属性，只是给符石提供槽位和符石威力，照身上穿的填
+    // 腰带：没有生活属性，只是给符石提供槽位和符石威力，照身上穿的填。
+    // 当前游戏数据里没有这条腰带时（数据还没同步到新版）不填，否则加成计算会找不到这件装备
     const beltData = equipMap.belt
-    specialEquipMap.set("belt", beltData?.itemHrid
-      ? { type: "belt", hrid: beltData.itemHrid, enhanceLevel: beltData.enhancementLevel }
+    const beltKnown = !!beltData?.itemHrid && getTalismanBelts().some(belt => belt.hrid === beltData.itemHrid)
+    specialEquipMap.set("belt", beltKnown
+      ? { type: "belt", hrid: beltData!.itemHrid, enhanceLevel: beltData!.enhancementLevel }
       : { type: "belt", hrid: "", enhanceLevel: undefined })
 
     // 符石：新版插件随腰带一起导出（talismans）；旧版插件的导出里没有这一项
     const hasTalismanField = Array.isArray(data.talismans)
-    if (!hasTalismanField && beltData?.itemHrid) {
+    if (!hasTalismanField && beltKnown) {
       ElMessage.info(t("导出数据里没有符石信息：请把插件更新到最新版，刷新游戏页后再导入；也可以在预设里手动填写。"))
     }
 

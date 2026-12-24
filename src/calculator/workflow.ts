@@ -375,7 +375,9 @@ export class WorkflowCalculator extends Calculator {
     if (this.calculatorList.flat().some(cal => !cal.valid)) {
       profitPH = -1 / 24
     }
-    const expPH = this.resultList.flat().reduce((acc, curr) => acc + (curr.expPH || 0), 0)
+    const steps = this.resultList.flat()
+    const expPH = steps.reduce((acc, curr) => acc + (curr.expPH || 0), 0)
+    const actionsPH = steps.reduce((acc, curr) => acc + curr.actionsPH, 0)
 
     // 计算最后一个动作整体执行一次的利润
     // 如果最后一个动作为数组，则以倒数第二个动作为准
@@ -428,6 +430,7 @@ export class WorkflowCalculator extends Calculator {
       timeCostFormat: Format.costTime(this.effectiveTimeCost),
       successRateFormat: Format.percent(1),
       expPH,
+      expPerAction: actionsPH > 0 ? expPH / actionsPH : null,
       expPHFormat: Format.money(expPH),
       cost4EnhancePHFormat: Format.money(cost4EnhancePH),
       risk,
@@ -451,6 +454,7 @@ export class WorkflowCalculator extends Calculator {
       incomePH: result.incomePH * workMultiplier,
       profitPH: result.profitPH * workMultiplier,
       expPH: result.expPH * workMultiplier,
+      actionsPH: cal.actionsPH * workMultiplier,
       profitRate: result.profitRate,
       gainEscapePH: cal.gainEscapePH * workMultiplier,
       cost4MatPH: result.cost4MatPH * workMultiplier,
