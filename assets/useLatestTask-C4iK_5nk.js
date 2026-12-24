@@ -1,0 +1,1 @@
+import{d as u}from"./debounce-CkqPzRpM.js";import{b_ as f}from"./index-Cp-paHlY.js";function d(i,a=300){let r=0,t=!1,e=!1;const n=u(async()=>{if(t||e)return;t=!0;const s=r,o=()=>!e&&s===r;try{await i(o)}catch(c){o()&&console.error(c)}finally{t=!1,!e&&s!==r&&n()}},a);return f(()=>{e=!0,r++,n.cancel()}),()=>{e||(r++,n())}}export{d as u};
