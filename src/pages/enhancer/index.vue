@@ -11,7 +11,7 @@ import { EnhanceCalculator } from "@/calculator/enhance"
 import { ManufactureCalculator } from "@/calculator/manufacture"
 import { getStorageCalculatorItem } from "@/calculator/utils"
 import { WorkflowCalculator } from "@/calculator/workflow"
-import { getItemDetailOf, getMarketDataApi, getPriceOf, priceSnapOf, priceStepOf } from "@/common/apis/game"
+import { getItemDetailOf, getPriceOf, priceSnapOf, priceStepOf } from "@/common/apis/game"
 import { getCraftCostOf } from "@/common/apis/game/craft"
 import { guardedPriceOf, robustPriceOf } from "@/common/apis/game/priceGuard"
 import { getEquipmentList, getTalismanStatOf } from "@/common/apis/player"
@@ -94,7 +94,7 @@ function applyPrefillFromRouteQuery(options: { selectItem?: boolean } = {}) {
   if (currentItem.value.hrid === hrid && !options.selectItem) return
 
   enhancerStore.config.hrid = hrid
-  if (options.selectItem) {
+  if (options.selectItem && gameStore.gameData && gameStore.marketData) {
     try {
       onSelect(getItemDetailOf(hrid))
     } catch (e) {
@@ -174,9 +174,17 @@ const marketTaxRate = computed<number>({
 
 onMounted(() => {
   applyPrefillFromRouteQuery({ selectItem: false })
-  // 游戏数据未就绪时 getItemDetailOf 会抛错（数据为 null），等数据到了再恢复选择
-  if (gameStore.gameData && enhancerStore.hrid) onSelect(getItemDetailOf(enhancerStore.hrid))
+  // 游戏数据 / 行情未就绪时先不选（onSelect 会提示「数据尚未就绪」），数据到齐后由下面的 watch 恢复选择
+  if (gameStore.gameData && gameStore.marketData && enhancerStore.hrid) onSelect(getItemDetailOf(enhancerStore.hrid))
 })
+
+// 冷启动时页面往往比游戏数据 / 行情先到，此时不会恢复上次选的装备，这里等数据到齐再补上。
+// 要从 store 上读才有响应：getMarketDataApi 读的是去掉响应式的副本，拿它当监听源不会触发
+watch([() => gameStore.gameData, () => gameStore.marketData], () => {
+  if (gameStore.gameData && gameStore.marketData && enhancerStore.hrid && !currentItem.value.hrid) {
+    onSelect(getItemDetailOf(enhancerStore.hrid))
+  }
+}, { immediate: false })
 
 watch(
   () => route.query,
@@ -1036,10 +1044,8 @@ function recalcManufacturePlan() {
   manufactureStepList.value = bestPlan.stepList
 }
 
-function onSelect(item: ItemDetail) {
-  if (!item) {
-    return
-  }
+function onSelect(item: ItemDetail | undefined) {
+  if (!item?.enhancementCosts) return
   if (!gameStore.gameData || !gameStore.marketData) {
     ElMessage.warning(t("数据尚未就绪，请稍候再试"))
     return
@@ -1232,9 +1238,8 @@ const tableWidth = computed(() => {
 })
 
 watch([
-  () => getMarketDataApi(),
   () => usePlayerStore().config
-], () => enhancerStore.hrid && onSelect(getItemDetailOf(enhancerStore.hrid)), { immediate: false })
+], () => gameStore.gameData && gameStore.marketData && enhancerStore.hrid && onSelect(getItemDetailOf(enhancerStore.hrid)), { immediate: false })
 
 function resetPrice() {
   if (!currentItem.value.hrid) {

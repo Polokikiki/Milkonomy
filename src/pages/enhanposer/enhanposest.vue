@@ -4,12 +4,13 @@ import ItemIcon from "@@/components/ItemIcon/index.vue"
 import { usePagination } from "@@/composables/usePagination"
 import { Edit, Search } from "@element-plus/icons-vue"
 import { ElMessageBox, type FormInstance, type Sort } from "element-plus"
-import { cloneDeep, debounce } from "lodash-es"
+import { cloneDeep } from "lodash-es"
 import { getEnhanposestDataApi } from "@/common/apis/enhanposer/enhanposest"
 
-import { getMarketDataApi } from "@/common/apis/game"
+import { useLatestTask } from "@/common/composables/useLatestTask"
 import { useMemory } from "@/common/composables/useMemory"
 import * as Format from "@/common/utils/format"
+import { useGameStore } from "@/pinia/stores/game"
 import { usePlayerStore } from "@/pinia/stores/player"
 import { usePriceStore } from "@/pinia/stores/price"
 import ActionConfig from "../dashboard/components/ActionConfig.vue"
@@ -19,6 +20,7 @@ import GameInfo from "../dashboard/components/GameInfo.vue"
 import ManualPriceCard from "../dashboard/components/ManualPriceCard.vue"
 // #region 查
 const { paginationData: paginationDataLD, handleCurrentChange: handleCurrentChangeLD, handleSizeChange: handleSizeChangeLD } = usePagination({}, "enhanposest-leaderboard-pagination")
+const gameStore = useGameStore()
 const leaderboardData = ref<Calculator[]>([])
 const ldSearchFormRef = ref<FormInstance | null>(null)
 
@@ -34,25 +36,32 @@ const ldSearchData = useMemory("enhanposest-leaderboard-search-data", {
 const loadingLD = ref(false)
 /** 首轮计算进度（-1 = 命中缓存/不在计算）；分片计算让出主线程，进度条保持流动 */
 const calcProgress = ref(-1)
-const getLeaderboardData = debounce(() => {
+const getLeaderboardData = useLatestTask(async (isCurrent) => {
+  if (!gameStore.gameData || !gameStore.marketData) return
   loadingLD.value = true
-  getEnhanposestDataApi({
-    currentPage: paginationDataLD.currentPage,
-    size: paginationDataLD.pageSize,
-    ...ldSearchData.value,
-    sort: sortLD.value
-  }, (pct) => {
-    calcProgress.value = pct
-  }).then((data) => {
+  try {
+    const data = await getEnhanposestDataApi({
+      currentPage: paginationDataLD.currentPage,
+      size: paginationDataLD.pageSize,
+      ...ldSearchData.value,
+      sort: sortLD.value
+    }, (pct) => {
+      if (isCurrent()) calcProgress.value = pct
+    })
+    if (!isCurrent()) return
     paginationDataLD.total = data.total
     leaderboardData.value = data.list
-  }).catch((e) => {
-    console.error(e)
-    leaderboardData.value = []
-  }).finally(() => {
-    loadingLD.value = false
-    calcProgress.value = -1
-  })
+  } catch (e) {
+    if (isCurrent()) {
+      console.error(e)
+      leaderboardData.value = []
+    }
+  } finally {
+    if (isCurrent()) {
+      loadingLD.value = false
+      calcProgress.value = -1
+    }
+  }
 }, 300)
 function handleSearchLD() {
   paginationDataLD.currentPage === 1 ? getLeaderboardData() : (paginationDataLD.currentPage = 1)
@@ -69,7 +78,10 @@ function handleSortLD(sort: Sort) {
 watch([
   () => paginationDataLD.currentPage,
   () => paginationDataLD.pageSize,
-  () => getMarketDataApi(),
+  () => gameStore.gameData,
+  () => gameStore.marketData,
+  () => gameStore.buyStatus,
+  () => gameStore.sellStatus,
   () => usePlayerStore().config
 ], getLeaderboardData, { immediate: true })
 

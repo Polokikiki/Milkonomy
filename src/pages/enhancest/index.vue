@@ -8,16 +8,17 @@ import { ElTable } from "element-plus"
 import { DecomposeCalculator } from "@/calculator/alchemy"
 import { EnhanceCalculator } from "@/calculator/enhance"
 import { ManufactureCalculator } from "@/calculator/manufacture"
-import { getItemDetailOf, getMarketDataApi, getPriceOf, priceStepOf } from "@/common/apis/game"
+import { getItemDetailOf, getPriceOf, priceStepOf } from "@/common/apis/game"
 import { getEquipmentList, getTalismanStatOf } from "@/common/apis/player"
 import { NO_TAX_FACTOR, SELL_TAX_FACTOR } from "@/common/constants/market"
 import { useEnhancerStore } from "@/pinia/stores/enhancer"
-import { COIN_HRID } from "@/pinia/stores/game"
+import { COIN_HRID, useGameStore } from "@/pinia/stores/game"
 import { usePlayerStore } from "@/pinia/stores/player"
 import ActionConfig from "../dashboard/components/ActionConfig.vue"
 import GameInfo from "../dashboard/components/GameInfo.vue"
 
 const enhancerStore = useEnhancerStore()
+const gameStore = useGameStore()
 const { t } = useI18n()
 
 const dialogVisible = ref(false)
@@ -77,8 +78,17 @@ const defaultConfig = {
 }
 
 onMounted(() => {
-  enhancerStore.advancedConfig.hrid && onSelect(getItemDetailOf(enhancerStore.advancedConfig.hrid))
+  // 游戏数据 / 行情未就绪时先不选（getItemDetailOf 会抛错、onSelect 会提示「数据尚未就绪」），数据到齐后由下面的 watch 恢复选择
+  if (gameStore.gameData && gameStore.marketData && enhancerStore.advancedConfig.hrid) onSelect(getItemDetailOf(enhancerStore.advancedConfig.hrid))
 })
+
+// 冷启动时页面往往比游戏数据 / 行情先到，此时不会恢复上次选的装备，这里等数据到齐再补上。
+// 要从 store 上读才有响应：getMarketDataApi 读的是去掉响应式的副本，拿它当监听源不会触发
+watch([() => gameStore.gameData, () => gameStore.marketData], () => {
+  if (gameStore.gameData && gameStore.marketData && enhancerStore.advancedConfig.hrid && !currentItem.value.hrid) {
+    onSelect(getItemDetailOf(enhancerStore.advancedConfig.hrid))
+  }
+}, { immediate: false })
 
 watch(
   () => enhancerStore.advancedConfig,
@@ -115,10 +125,8 @@ const marketTaxRate = computed<number>({
 })
 const sellTaxFactorComputed = computed(() => marketTaxRate.value === 0 ? NO_TAX_FACTOR : SELL_TAX_FACTOR)
 
-function onSelect(item: ItemDetail) {
-  if (!item) {
-    return
-  }
+function onSelect(item: ItemDetail | undefined) {
+  if (!gameStore.gameData || !gameStore.marketData || !item?.enhancementCosts) return
   enhancerStore.advancedConfig.hrid = item.hrid
   currentItem.value = {
     hrid: item.hrid,
@@ -387,9 +395,8 @@ const tableWidth = computed(() => {
 })
 
 watch([
-  () => getMarketDataApi(),
   () => usePlayerStore().config
-], () => enhancerStore.advancedConfig.hrid && onSelect(getItemDetailOf(enhancerStore.advancedConfig.hrid)), { immediate: false })
+], () => gameStore.gameData && gameStore.marketData && enhancerStore.advancedConfig.hrid && onSelect(getItemDetailOf(enhancerStore.advancedConfig.hrid)), { immediate: false })
 
 let _syncingProductPriceTier = false
 let _syncingItemPriceTier = false

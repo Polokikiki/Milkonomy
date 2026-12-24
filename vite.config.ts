@@ -196,6 +196,7 @@ export default defineConfig(({ mode }) => {
       // 显式路径清单正常）。新增测试文件时需手动补进本清单
       include: [
         "tests/action-experience.test.ts",
+        "tests/web-readiness.test.ts",
         "tests/components/Notify.test.ts",
         "tests/demo.test.ts",
         "tests/gather-rare-drops.test.ts",

@@ -13,7 +13,7 @@ import { getEquipmentList, getTalismanStatOf } from "@/common/apis/player"
 import { useMemory } from "@/common/composables/useMemory"
 import { getEquipmentTypeOf } from "@/common/utils/game"
 import { useEnhancerStore } from "@/pinia/stores/enhancer"
-import { COIN_HRID } from "@/pinia/stores/game"
+import { COIN_HRID, useGameStore } from "@/pinia/stores/game"
 import { usePlayerStore } from "@/pinia/stores/player"
 import ActionConfig from "../dashboard/components/ActionConfig.vue"
 import GameInfo from "../dashboard/components/GameInfo.vue"
@@ -107,6 +107,7 @@ interface PlanNode {
 
 const { t } = useI18n()
 const enhancerStore = useEnhancerStore()
+const gameStore = useGameStore()
 
 const dialogVisible = ref(false)
 const search = ref("")
@@ -705,7 +706,8 @@ const planRoot = computed(() => {
   return root
 })
 
-function onSelect(item: ItemDetail) {
+function onSelect(item: ItemDetail | undefined) {
+  if (!gameStore.gameData || !gameStore.marketData || !item?.enhancementCosts) return
   enhancerStore.config.hrid = item.hrid
   currentItem.value = {
     hrid: item.hrid,
@@ -740,11 +742,16 @@ function onSelect(item: ItemDetail) {
   dialogVisible.value = false
 }
 
-onMounted(() => {
-  if (enhancerStore.hrid) {
-    onSelect(getItemDetailOf(enhancerStore.hrid))
-  }
-})
+/** 恢复上次选的装备：游戏数据 / 行情没到齐时先不选（否则取价格时会抛错），已有选中或没选过时不动 */
+function restoreSelection() {
+  if (!gameStore.gameData || !gameStore.marketData || !enhancerStore.hrid || currentItem.value.hrid) return
+  onSelect(getItemDetailOf(enhancerStore.hrid))
+}
+
+onMounted(restoreSelection)
+
+// 冷启动时页面往往比游戏数据 / 行情先到，此时恢复不了，等数据到齐再补上（从 store 上读才有响应）
+watch([() => gameStore.gameData, () => gameStore.marketData], restoreSelection, { immediate: false })
 
 watch([gearManufacture, bestManufacture], () => {
   recalcManufacturePlan()
