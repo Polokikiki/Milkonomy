@@ -422,7 +422,8 @@ export async function getUpgradeCompareApi(params: UpgradeCompareParams): Promis
             if (typeof marketCost !== "number" || !Number.isFinite(marketCost) || marketCost <= 0) continue
 
             // 贤者镜路径比价：买低级 + 镜子冲到目标级，与市场买价取低（V1 仅对市场已有卖单的等级比价）
-            const mirrorPlan = philosopherCostOf(cand.hrid, level)
+            // 镜子路径按该预设自己的强化加成算（福气茶、节用等随预设不同）
+            const mirrorPlan = philosopherCostOf(cand.hrid, level, {}, preset.config)
             let cost = marketCost
             let costSource: "market" | "philosopher" | undefined
             if (mirrorPlan && mirrorPlan.totalCost > 0 && mirrorPlan.totalCost < marketCost) {

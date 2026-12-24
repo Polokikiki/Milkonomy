@@ -14,7 +14,7 @@ import { WorkflowCalculator } from "@/calculator/workflow"
 import { getItemDetailOf, getMarketDataApi, getPriceOf, priceSnapOf, priceStepOf } from "@/common/apis/game"
 import { getCraftCostOf } from "@/common/apis/game/craft"
 import { guardedPriceOf, robustPriceOf } from "@/common/apis/game/priceGuard"
-import { getEquipmentList } from "@/common/apis/player"
+import { getEquipmentList, getTalismanStatOf } from "@/common/apis/player"
 import { useMemory } from "@/common/composables/useMemory"
 import { SHOP_FIXED_PRICES } from "@/common/config"
 import { NO_TAX_FACTOR, SELL_TAX_FACTOR } from "@/common/constants/market"
@@ -1140,13 +1140,15 @@ const results = computed(() => {
     })
 
     const { actions, protects } = calc.enhancelate()
+    // 节用（符石特殊词条）有几率让垫子不消耗：成本和个数都按期望消耗算
+    const protectsUsed = protects * (1 - getTalismanStatOf("Conservation"))
     const matCost
         = enhancementCosts.value.reduce((acc, item) => {
           const price = typeof item.price === "number" ? item.price : item.originPrice
           return acc + (price * item.count * actions)
         }, 0) + (typeof currentItem.value.protection?.price === "number"
           ? currentItem.value.protection!.price
-          : currentItem.value.protection!.originPrice) * protects
+          : currentItem.value.protection!.originPrice) * protectsUsed
 
     const gearCost = gearManufacture.value
       ? currentItem.value!.originPrice
@@ -1170,8 +1172,8 @@ const results = computed(() => {
     result.push({
       actions,
       actionsFormatted: Format.number(actions, 2),
-      protects,
-      protectsFormatted: Format.number(protects, 2),
+      protects: protectsUsed,
+      protectsFormatted: Format.number(protectsUsed, 2),
       protectLevel: i,
       time: Format.costTime(seconds * 1000000000),
       expPHFormat: Format.money(calc.exp * calc.actionsPH),

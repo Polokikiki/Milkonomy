@@ -1,9 +1,13 @@
 import type { CalculatorConfig, Ingredient, Product } from "."
-import type { ActionDetail } from "~/game"
-import { getActionDetailOf, getPriceOf } from "@/common/apis/game"
-import { getBuffOf, getTeaIngredientList } from "@/common/apis/player"
+import type { Action, ActionDetail } from "~/game"
+import { getActionDetailOf, getItemDetailOf, getPriceOf } from "@/common/apis/game"
+import { getBuffOf, getTalismanStatOf, getTeaIngredientList } from "@/common/apis/player"
 import { isRefined } from "@/common/utils/game"
+import { COIN_HRID } from "@/pinia/stores/game"
 import Calculator from "."
+
+/** 招财（符石特殊词条）只对这三项生活技能生效 */
+const PROSPERITY_ACTIONS = new Set<Action>(["cheesesmithing", "crafting", "tailoring"])
 
 export class ManufactureCalculator extends Calculator {
   get className() {
@@ -123,8 +127,25 @@ export class ManufactureCalculator extends Calculator {
           marketPrice: getPriceOf(rare.itemHrid).bid
         })) || [])
       }
+      // 金币产物排在最后，不打乱前面产物与用户手动定价的下标对应
+      if (this.prosperityCoin > 0) {
+        list.push({ hrid: COIN_HRID, count: this.prosperityCoin, rate: 1, marketPrice: 1 })
+      }
       this._productList = list
     }
     return this._productList
+  }
+
+  /**
+   * 招财（符石特殊词条）：每次成功行动有几率额外获得产出物商店价的金币，
+   * 按期望折算成每次行动的金币（含双倍茶多出来的那份）
+   */
+  get prosperityCoin(): number {
+    const prosperity = getTalismanStatOf("Prosperity")
+    if (!(prosperity > 0) || !PROSPERITY_ACTIONS.has(this.action)) return 0
+    const gourmetBuff = getBuffOf(this.action, "Gourmet")
+    return prosperity * this.actionItem.outputItems.reduce((sum, output) => {
+      return sum + getItemDetailOf(output.itemHrid).sellPrice * output.count * (1 + gourmetBuff)
+    }, 0)
   }
 }

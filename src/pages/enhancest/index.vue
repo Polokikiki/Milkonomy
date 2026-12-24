@@ -9,7 +9,7 @@ import { DecomposeCalculator } from "@/calculator/alchemy"
 import { EnhanceCalculator } from "@/calculator/enhance"
 import { ManufactureCalculator } from "@/calculator/manufacture"
 import { getItemDetailOf, getMarketDataApi, getPriceOf, priceStepOf } from "@/common/apis/game"
-import { getEquipmentList } from "@/common/apis/player"
+import { getEquipmentList, getTalismanStatOf } from "@/common/apis/player"
 import { NO_TAX_FACTOR, SELL_TAX_FACTOR } from "@/common/constants/market"
 import { useEnhancerStore } from "@/pinia/stores/enhancer"
 import { COIN_HRID } from "@/pinia/stores/game"
@@ -255,13 +255,15 @@ const results = computed(() => {
     }
 
     const { actions, protects, targetRate, leapRate, escapeRate } = calc.enhancelate()
+    // 节用（符石特殊词条）有几率让垫子不消耗：成本和个数都按期望消耗算
+    const protectsUsed = protects * (1 - getTalismanStatOf("Conservation"))
     const matCost
         = enhancementCosts.value.reduce((acc, item) => {
           const price = typeof item.price === "number" ? item.price : item.originPrice
           return acc + (price * item.count * actions)
         }, 0) + (typeof currentItem.value.protection?.price === "number"
           ? currentItem.value.protection!.price
-          : currentItem.value.protection!.originPrice) * protects
+          : currentItem.value.protection!.originPrice) * protectsUsed
     // 初始物品价格
     const curentItemPrice
           = typeof currentItem.value.price === "number"
@@ -318,8 +320,8 @@ const results = computed(() => {
     result.push({
       actions,
       actionsFormatted: Format.number(actions, 2),
-      protects,
-      protectsFormatted: Format.number(protects, 2),
+      protects: protectsUsed,
+      protectsFormatted: Format.number(protectsUsed, 2),
       protectLevel,
       targetRateFormatted: Format.percent(targetRate + leapRate),
       leapRateFormatted: Format.percent(leapRate),

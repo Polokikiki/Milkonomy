@@ -9,11 +9,12 @@ import { ManufactureCalculator } from "@/calculator/manufacture"
 import { getStorageCalculatorItem } from "@/calculator/utils"
 import { WorkflowCalculator } from "@/calculator/workflow"
 import { getItemDetailOf, getPriceOf } from "@/common/apis/game"
-import { getEquipmentList } from "@/common/apis/player"
+import { getEquipmentList, getTalismanStatOf } from "@/common/apis/player"
 import { useMemory } from "@/common/composables/useMemory"
 import { getEquipmentTypeOf } from "@/common/utils/game"
 import { useEnhancerStore } from "@/pinia/stores/enhancer"
 import { COIN_HRID } from "@/pinia/stores/game"
+import { usePlayerStore } from "@/pinia/stores/player"
 import ActionConfig from "../dashboard/components/ActionConfig.vue"
 import GameInfo from "../dashboard/components/GameInfo.vue"
 
@@ -400,10 +401,12 @@ function buildNormalRows(target: number) {
     if (!calc.available) continue
 
     const { actions, protects } = calc.enhancelate()
+    // 节用（符石特殊词条）有几率让垫子不消耗：成本和个数都按期望消耗算（与贤者镜方案、强化页同口径）
+    const protectsUsed = protects * (1 - getTalismanStatOf("Conservation"))
     const matCost = enhancementCosts.value.reduce((acc, item) => {
       const unit = typeof item.price === "number" ? item.price : item.originPrice
       return acc + unit * item.count * actions
-    }, 0) + protectionCost * protects
+    }, 0) + protectionCost * protectsUsed
     const totalCostNoHourly = baseCost + matCost
     let totalCost = totalCostNoHourly + hourlyRate.value * (actions / calc.actionsPH)
     if (!ignoreTax.value) {
@@ -413,13 +416,13 @@ function buildNormalRows(target: number) {
     rows.push({
       protectLevel,
       actions,
-      protects,
+      protects: protectsUsed,
       matCost,
       totalCostNoHourly,
       totalCost,
       seconds,
       actionsFormatted: Format.number(actions, 4),
-      protectsFormatted: Format.number(protects, 4),
+      protectsFormatted: Format.number(protectsUsed, 4),
       matCostFormatted: Format.money(matCost),
       totalCostFormatted: Format.money(totalCost),
       time: Format.costTime(seconds * 1000000000)
@@ -689,6 +692,8 @@ function buildPlanNode(target: number, multiplier: number, depth: number): PlanN
 }
 
 const planRoot = computed(() => {
+  // 预设依赖：强化成功率 / 速度 / 福气 / 节用经模块级变量读取，Vue 追踪不到，显式读一次让改预设后重算
+  void usePlayerStore().config
   const hrid = currentItem.value.hrid
   if (!hrid) return null
   if (targetLevel.value <= 0) return null

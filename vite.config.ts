@@ -198,6 +198,7 @@ export default defineConfig(({ mode }) => {
         "tests/action-experience.test.ts",
         "tests/components/Notify.test.ts",
         "tests/demo.test.ts",
+        "tests/gather-rare-drops.test.ts",
         "tests/gen-preset-plans.test.ts",
         "tests/multistep-plan-code.test.ts",
         "tests/multistep-recipes.test.ts",
@@ -205,6 +206,7 @@ export default defineConfig(({ mode }) => {
         "tests/repro-chain-caliber.test.ts",
         "tests/repro-upgrade.test.ts",
         "tests/talisman-cost.test.ts",
+        "tests/talisman-preset.test.ts",
         "tests/utils/handleSearch.test.ts",
         "tests/utils/validate.test.ts"
       ],

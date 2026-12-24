@@ -1,7 +1,18 @@
 import type { CalculatorConfig, Ingredient, Product } from "."
 import { getActionDetailOf, getPriceOf, getProcessingProduct } from "@/common/apis/game"
-import { getBuffOf, getTeaIngredientList } from "@/common/apis/player"
+import { getBuffOf, getTalismanStatOf, getTeaIngredientList } from "@/common/apis/player"
 import Calculator from "."
+
+/**
+ * 稀有伴生采集（游戏 2026-12-24 更新）：三个 100 级动作用基础资源命名（永恒神圣牛、空灵光辉纤维、远古神秘树），
+ * 每次必得 1 个基础资源，再按 10% 掉一种新资源。新资源的物品名推不出动作名，这里按新资源指到对应动作；
+ * 排行榜上这一行的收益是整张掉落表（基础资源 + 新资源）
+ */
+const RARE_GATHER_ACTIONS: Record<string, string> = {
+  "/items/eternal_milk": "/actions/milking/eternal_holy_cow",
+  "/items/ethereal_fiber": "/actions/foraging/ethereal_radiant_fiber",
+  "/items/ancient_log": "/actions/woodcutting/ancient_arcane_tree"
+}
 
 export class GatherCalculator extends Calculator {
   get className() {
@@ -28,6 +39,11 @@ export class GatherCalculator extends Calculator {
     if (this.item.hrid === "/items/rainbow_milk" && this.action === "milking") {
       return getActionDetailOf(`/actions/milking/unicow`)
     }
+    // 稀有伴生采集：新资源 → 对应的 100 级动作
+    const rareAction = RARE_GATHER_ACTIONS[this.item.hrid]
+    if (rareAction?.startsWith(`/actions/${this.action}/`)) {
+      return getActionDetailOf(rareAction)
+    }
     const actionKey = this.key?.replace(/milk$/, "cow").replace(/log$/, "tree")
     return getActionDetailOf(`/actions/${this.action}/${actionKey}`)
   }
@@ -45,6 +61,8 @@ export class GatherCalculator extends Calculator {
     const processingBuff = getBuffOf(this.action, "Processing")
 
     const processingInfo = getProcessingProduct(this.hrid)
+    // 丰饶（符石特殊词条）：每次行动有几率让采到的资源变三倍，期望 × (1 + 2 × 丰饶)；稀有掉落和精华不受影响
+    const abundanceMultiplier = 1 + 2 * getTalismanStatOf("Abundance")
     let list = this.actionItem.dropTable!.map((output) => {
       // 采集区（星带/闪光湖等）每条产物是独立 30%/40% 掉率判定，期望须乘 dropRate
       const baseCount = (output.maxCount + output.minCount) / 2 * (output.dropRate ?? 1)
@@ -53,7 +71,7 @@ export class GatherCalculator extends Calculator {
       return {
         hrid: output.itemHrid,
         // 采集茶补正：乘法倍率 base×(1+加成)，与 MWI Profit Panel II 及游戏内 tooltip 一致（wiki 专页加法版已被证伪）
-        count: baseCount * (1 + gatheringBuff) * (1 - effectiveProcessingBuff),
+        count: baseCount * (1 + gatheringBuff) * (1 - effectiveProcessingBuff) * abundanceMultiplier,
         marketPrice: getPriceOf(output.itemHrid).bid
       }
     })
@@ -65,7 +83,7 @@ export class GatherCalculator extends Calculator {
         const baseCount = (rawDrop.maxCount + rawDrop.minCount) / 2 * (rawDrop.dropRate ?? 1)
         list.push({
           hrid: processingInfo.hrid,
-          count: baseCount * (1 + gatheringBuff) * processingBuff / processingInfo.inputCount,
+          count: baseCount * (1 + gatheringBuff) * processingBuff / processingInfo.inputCount * abundanceMultiplier,
           marketPrice: getPriceOf(processingInfo.hrid).bid
         })
       }

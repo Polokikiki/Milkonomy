@@ -1,19 +1,22 @@
 <script setup lang="ts">
-import type { AchievementBuffItem, ActionConfig, ActionConfigItem, CommunityBuffItem, PlayerEquipmentItem, ShrineBuffItem, ShrineType } from "@/pinia/stores/player"
-import type { AchievementTier, Action, CommunityBuff, Equipment, ItemDetail } from "~/game"
+import type { TalismanBelt } from "@/common/apis/talisman"
+import type { AchievementBuffItem, ActionConfig, ActionConfigItem, CommunityBuffItem, PlayerEquipmentItem, PlayerTalismanItem, ShrineBuffItem, ShrineType } from "@/pinia/stores/player"
+import type { AchievementTier, Action, CommunityBuff, Equipment, ItemDetail, TalismanModifierDetail } from "~/game"
 import ItemIcon from "@@/components/ItemIcon/index.vue"
-import { Plus } from "@element-plus/icons-vue"
+import * as Format from "@@/utils/format"
+import { Close, Plus } from "@element-plus/icons-vue"
 import { ElMessageBox } from "element-plus"
 import { computed, h } from "vue"
-import { getAchievementTierDetailOf, getCommunityBuffDetailOf, getPersonalBuffDetailOf } from "@/common/apis/game"
+import { getAchievementTierDetailOf, getCommunityBuffDetailOf, getItemDetailOf, getPersonalBuffDetailOf } from "@/common/apis/game"
 import { getEquipmentListOf, getSealList, getSpecialEquipmentListOf, getTeaListOf, getToolListOf, setActionConfigApi } from "@/common/apis/player"
+import { getTalismanBelts, getTalismanInfo, getTalismanPowerOf, hasTalismanData } from "@/common/apis/talisman"
 import { useTheme } from "@/common/composables/useTheme"
 import { DEFAULT_ACHIEVEMENT_BUFF_LIST, DEFAULT_COMMUNITY_BUFF_LIST, DEFAULT_SEPCIAL_EQUIPMENT_LIST, DEFAULT_SHRINE_LIST, SHRINE_CONFIG } from "@/common/config"
 import { getEquipmentTypeOf } from "@/common/utils/game"
 import { getTrans } from "@/locales"
 import { ACHIEVEMENT_TIER_LIST, ACTION_LIST, useGameStore } from "@/pinia/stores/game"
 
-import { defaultActionConfig, usePlayerStore } from "@/pinia/stores/player"
+import { defaultActionConfig, emptyTalisman, normalizeTalismans, usePlayerStore } from "@/pinia/stores/player"
 
 defineProps<{
   actions?: Action[]
@@ -65,6 +68,34 @@ const name = ref("")
 const color = ref("")
 const combatHouseLevel = ref(0)
 const currentIndex = ref(0)
+// 腰带与符石：腰带本身没有生活属性，只提供符石槽和符石威力；符石按槽位存（下标 = 槽位 − 1）
+const beltHrid = ref("")
+const beltEnhance = ref(0)
+const talismans = ref<PlayerTalismanItem[]>([])
+// 游戏数据放在非响应式的模块变量里，弹窗打开时取一份
+const belts = ref<TalismanBelt[]>([])
+const modifierMap = ref(new Map<string, TalismanModifierDetail>())
+const skillingModifierGroups = ref<SkillingModifierGroup[]>([])
+const maxGrade = ref(6)
+const maxLines = ref(4)
+const talismanDataReady = ref(false)
+
+interface SkillingModifierGroup {
+  label: string
+  items: TalismanModifierDetail[]
+}
+/** 生活词条在下拉框里的分组，按游戏内的类别 */
+const SKILLING_MODIFIER_GROUPS = [
+  { key: "efficiency", label: "效率" },
+  { key: "speed", label: "速度" },
+  { key: "experience", label: "经验" },
+  { key: "rare_find", label: "稀有发现" },
+  { key: "other", label: "其他" },
+  { key: "special", label: "特殊" }
+]
+/** 没有符石的槽：只读占位，不会被改 */
+const EMPTY_SLOT: PlayerTalismanItem = { type: "skilling", modifiers: [] }
+
 function onDialog(config: ActionConfig, index: number) {
   const defaultConfig = defaultActionConfig("", "")
   actionList.value = structuredClone(ACTION_LIST.map((action) => {
@@ -118,6 +149,28 @@ function onDialog(config: ActionConfig, index: number) {
   color.value = config.color!
   combatHouseLevel.value = config.combatHouseLevel ?? 0
   color.value = config.color!
+
+  // 腰带与符石：都拷成普通对象，弹窗里怎么改都不会在保存前动到预设
+  const belt = config.specialEquimentMap?.get("belt")
+  beltHrid.value = belt?.hrid ?? ""
+  beltEnhance.value = belt?.enhanceLevel ?? 0
+  talismans.value = (config.talismans ?? []).map(talisman => ({
+    type: talisman.type,
+    modifiers: talisman.modifiers.map(modifier => ({ ...modifier }))
+  }))
+  belts.value = getTalismanBelts()
+  talismanDataReady.value = hasTalismanData()
+  maxGrade.value = getTalismanInfo()?.maxGrade ?? 6
+  maxLines.value = getTalismanInfo()?.maxModifierCount ?? 4
+  const modifiers = Object.values(gameStore.gameData?.talismanModifierDetailMap ?? {}).sort((a, b) => a.sortIndex - b.sortIndex)
+  modifierMap.value = new Map(modifiers.map(modifier => [modifier.hrid, modifier]))
+  skillingModifierGroups.value = SKILLING_MODIFIER_GROUPS
+    .map(group => ({
+      label: group.label,
+      items: modifiers.filter(modifier => modifier.talismanTypeHrid === "/talisman_types/skilling" && modifier.groupHrid === `/talisman_modifier_groups/${group.key}`)
+    }))
+    .filter(group => group.items.length > 0)
+
   visible.value = true
   currentIndex.value = index
 }
@@ -166,6 +219,7 @@ function constructActionConfig() {
     achievementBuffMap: new Map<AchievementTier, AchievementBuffItem>(),
     shrineBuffMap: new Map<ShrineType, ShrineBuffItem>(),
     seals: [...seals.value],
+    talismans: [] as PlayerTalismanItem[],
     name: name.value,
     color: color.value,
     combatHouseLevel: combatHouseLevel.value
@@ -177,6 +231,19 @@ function constructActionConfig() {
 
   for (const item of specialList.value) {
     config.specialEquimentMap.set(item.type, toRaw(item))
+  }
+
+  // 腰带：没有生活属性，只是给符石提供槽位和符石威力
+  config.specialEquimentMap.set("belt", {
+    type: "belt",
+    hrid: beltHrid.value || undefined,
+    enhanceLevel: beltHrid.value ? beltEnhance.value : undefined
+  })
+  for (const talisman of talismans.value) {
+    config.talismans.push({
+      type: talisman.type,
+      modifiers: talisman.modifiers.map(modifier => ({ ...toRaw(modifier) }))
+    })
   }
 
   for (const item of communityBuffList.value) {
@@ -193,6 +260,70 @@ function constructActionConfig() {
 
   return config
 }
+
+// #region 腰带与符石
+const activeBelt = computed(() => belts.value.find(belt => belt.hrid === beltHrid.value))
+/** 选中的腰带强化后的符石威力（0.15 = +15%）；没选为 0 */
+const beltPower = computed(() => (activeBelt.value ? getTalismanPowerOf(activeBelt.value, beltEnhance.value) : 0))
+/** 腰带解锁的符石槽数 */
+const slotCount = computed(() => activeBelt.value?.slots ?? 0)
+const grades = computed(() => Array.from({ length: maxGrade.value }, (_, index) => index + 1))
+
+// 槽数变了就把符石数组补齐，模板里才能按下标直接取；多余的符石留着不删（换回多槽腰带时还在）
+watch(slotCount, (count) => {
+  while (talismans.value.length < count) talismans.value.push(emptyTalisman())
+}, { immediate: true })
+
+/** 第 slotIndex 个槽（从 1 数）里的符石 */
+function talismanAt(slotIndex: number): PlayerTalismanItem {
+  return talismans.value[slotIndex - 1] ?? EMPTY_SLOT
+}
+
+function addModifier(slotIndex: number) {
+  const talisman = talismans.value[slotIndex - 1]
+  const firstHrid = skillingModifierGroups.value[0]?.items[0]?.hrid
+  if (!talisman || !firstHrid || talisman.modifiers.length >= maxLines.value) return
+  talisman.modifiers.push({ hrid: firstHrid, grade: 1 })
+}
+
+function removeModifier(slotIndex: number, position: number) {
+  talismans.value[slotIndex - 1]?.modifiers.splice(position, 1)
+}
+
+function clearSlot(slotIndex: number) {
+  if (talismanAt(slotIndex).modifiers.length) talismans.value[slotIndex - 1] = emptyTalisman()
+}
+
+/** 导入的战斗符石：换成一颗空白的生活符石来编辑 */
+function toSkillingTalisman(slotIndex: number) {
+  clearSlot(slotIndex)
+  addModifier(slotIndex)
+}
+
+function beltLabel(belt: TalismanBelt) {
+  return `${getTrans(getItemDetailOf(belt.hrid)?.name ?? belt.hrid)} · ${t("{0} 个槽", [belt.slots])} · ${t("符石威力 +{0}", [Format.percent(getTalismanPowerOf(belt, 0))])}`
+}
+
+/** 词条按当前腰带实际生效的数值（已含符石威力）；百分比词条 0.02 显示为 2% */
+function modifierValue(hrid: string, grade: number) {
+  const modifier = modifierMap.value.get(hrid)
+  const value = modifier?.gradeValues[grade - 1]
+  if (!modifier || value === undefined) return ""
+  const effective = value * (1 + beltPower.value)
+  return modifier.isPercent ? Format.percent(effective) : Format.number(effective, 2)
+}
+
+/** 战斗符石的词条只列出名字给玩家核对 */
+function combatModifierLabels(talisman: PlayerTalismanItem) {
+  return talisman.modifiers
+    .map((modifier) => {
+      const detail = modifierMap.value.get(modifier.hrid)
+      return detail ? `${getTrans(detail.name)} G${modifier.grade}` : ""
+    })
+    .filter(Boolean)
+    .join("、")
+}
+// #endregion
 
 // 标记：关闭弹窗时是否跳过“点外部自动保存”逻辑
 const skipAutoSave = ref(false)
@@ -420,7 +551,8 @@ function onImport() {
         specialEquimentMap: new Map<Equipment, PlayerEquipmentItem>(Object.entries(obj.specialEquimentMap) as [Equipment, PlayerEquipmentItem][]),
         communityBuffMap: new Map<CommunityBuff, CommunityBuffItem>(Object.entries(obj.communityBuffMap) as [CommunityBuff, CommunityBuffItem][]),
         achievementBuffMap: normalizeAchievementBuffMap(obj.achievementBuffMap),
-        shrineBuffMap: new Map(Object.entries(obj.shrineBuffMap || {}) as [ShrineType, ShrineBuffItem][])
+        shrineBuffMap: new Map(Object.entries(obj.shrineBuffMap || {}) as [ShrineType, ShrineBuffItem][]),
+        talismans: normalizeTalismans(obj.talismans)
       }
       onDialog(config, playerStore.presets.length)
     } catch (e) {
@@ -444,7 +576,8 @@ function onExport() {
     specialEquimentMap: Object.fromEntries(config.specialEquimentMap.entries()),
     communityBuffMap: Object.fromEntries(config.communityBuffMap.entries()),
     achievementBuffMap: Object.fromEntries(config.achievementBuffMap.entries()),
-    shrineBuffMap: Object.fromEntries(config.shrineBuffMap.entries())
+    shrineBuffMap: Object.fromEntries(config.shrineBuffMap.entries()),
+    talismans: config.talismans
   })
   navigator.clipboard.writeText(json).then(() => {
     ElMessage.success(t("已复制到剪贴板"))
@@ -1030,6 +1163,17 @@ function processImportData(jsonStr: string, shouldMerge: boolean, mergeTargetInd
         specialEquipMap.set(equipType, { type: equipType, hrid: "", enhanceLevel: undefined })
       }
     }
+    // 腰带：没有生活属性，只是给符石提供槽位和符石威力，照身上穿的填
+    const beltData = equipMap.belt
+    specialEquipMap.set("belt", beltData?.itemHrid
+      ? { type: "belt", hrid: beltData.itemHrid, enhanceLevel: beltData.enhancementLevel }
+      : { type: "belt", hrid: "", enhanceLevel: undefined })
+
+    // 符石：新版插件随腰带一起导出（talismans）；旧版插件的导出里没有这一项
+    const hasTalismanField = Array.isArray(data.talismans)
+    if (!hasTalismanField && beltData?.itemHrid) {
+      ElMessage.info(t("导出数据里没有符石信息：请把插件更新到最新版，刷新游戏页后再导入；也可以在预设里手动填写。"))
+    }
 
     const config: ActionConfig = {
       name,
@@ -1040,6 +1184,7 @@ function processImportData(jsonStr: string, shouldMerge: boolean, mergeTargetInd
       communityBuffMap,
       achievementBuffMap,
       shrineBuffMap,
+      talismans: normalizeTalismans(data.talismans),
       combatHouseLevel: combatHouseTotal
     }
 
@@ -1074,12 +1219,28 @@ function processImportData(jsonStr: string, shouldMerge: boolean, mergeTargetInd
 
       // 合并特殊装备
       for (const [type, newEq] of config.specialEquimentMap) {
+        if (type === "belt") continue
         const oldEq = existing.specialEquimentMap.get(type)
         if (!oldEq) continue
         if ((oldEq.enhanceLevel ?? 0) > (newEq.enhanceLevel ?? 0)) {
           newEq.enhanceLevel = oldEq.enhanceLevel
           newEq.hrid = oldEq.hrid
         }
+      }
+      // 腰带和符石是一套的，也不能只比强化等级（不同腰带的槽数和符石威力都不一样）：
+      // 导出里有腰带就整套用导出的（身上实际穿的）；没有才整套保留原预设的
+      const keepExistingTalismans = () => {
+        if (existing.talismans) {
+          config.talismans = existing.talismans.map(talisman => ({ type: talisman.type, modifiers: talisman.modifiers.map(modifier => ({ ...modifier })) }))
+        }
+      }
+      const existingBelt = existing.specialEquimentMap.get("belt")
+      if (!equipMap.belt?.itemHrid && existingBelt?.hrid) {
+        config.specialEquimentMap.set("belt", { ...existingBelt })
+        keepExistingTalismans()
+      } else if (!hasTalismanField) {
+        // 旧版插件的导出里没有符石：腰带照导出的换，符石留原预设的
+        keepExistingTalismans()
       }
 
       // 合并神龛
@@ -1425,6 +1586,81 @@ function getAchievementEffect(type: AchievementTier) {
         </div>
       </el-card>
 
+      <el-card class="mt-5 talisman-card">
+        <template #header>
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span style="line-height: 32px;">
+              {{ t('腰带与符石') }}
+            </span>
+            <span class="font-size-12px color-gray-500">{{ t('腰带的符石威力会放大符石词条；「特殊词条」同时只生效等级最高的一条') }}</span>
+          </div>
+        </template>
+        <div class="flex items-center gap-2 flex-wrap">
+          <ItemIcon v-if="beltHrid" :hrid="beltHrid" />
+          <span>{{ t('腰带') }}</span>
+          <el-select v-model="beltHrid" style="width: 320px" :placeholder="t('未装备腰带')" clearable>
+            <el-option v-for="belt in belts" :key="belt.hrid" :value="belt.hrid" :label="beltLabel(belt)" />
+          </el-select>
+          <template v-if="activeBelt">
+            &nbsp;+&nbsp;
+            <el-input-number v-model="beltEnhance" :min="0" :max="20" style="width: 60px" :controls="false" />
+            <span class="buff-effect">{{ t('符石威力 +{0}', [Format.percent(beltPower)]) }}</span>
+          </template>
+        </div>
+        <div v-if="!talismanDataReady" class="buff-effect mt-2">
+          {{ t('当前游戏数据里还没有符石信息，正式服更新上线后会自动出现。') }}
+        </div>
+        <div v-else-if="!slotCount" class="buff-effect mt-2">
+          {{ t('装备腰带后解锁符石槽，每个槽可以镶一颗符石。') }}
+        </div>
+        <div v-else class="buff-tofu-grid talisman-grid mt-3">
+          <div v-for="slotIndex in slotCount" :key="`talisman-${slotIndex}`" class="buff-tofu talisman-slot">
+            <div class="buff-tofu-head">
+              <span>{{ t('符石槽 {0}', [slotIndex]) }}</span>
+              <el-tag v-if="talismanAt(slotIndex).type === 'combat'" size="small" type="info">
+                {{ t('战斗符石') }}
+              </el-tag>
+              <span class="flex-1" />
+              <el-button v-if="talismanAt(slotIndex).modifiers.length" link size="small" @click="clearSlot(slotIndex)">
+                {{ t('清空') }}
+              </el-button>
+            </div>
+            <template v-if="talismanAt(slotIndex).type === 'combat'">
+              <div class="buff-effect">
+                {{ combatModifierLabels(talismanAt(slotIndex)) }}
+              </div>
+              <div class="buff-effect">
+                {{ t('战斗符石不影响生活技能的利润和经验。') }}
+              </div>
+              <el-button size="small" plain @click="toSkillingTalisman(slotIndex)">
+                {{ t('改为生活符石') }}
+              </el-button>
+            </template>
+            <template v-else>
+              <div v-for="(modifier, position) in talismanAt(slotIndex).modifiers" :key="position" class="talisman-modifier">
+                <el-select v-model="modifier.hrid" size="small" style="width: 100%" filterable :placeholder="t('词条')">
+                  <el-option-group v-for="group in skillingModifierGroups" :key="group.label" :label="t(group.label)">
+                    <el-option v-for="item in group.items" :key="item.hrid" :value="item.hrid" :label="getTrans(item.name)" />
+                  </el-option-group>
+                </el-select>
+                <el-select v-model="modifier.grade" size="small" style="width: 74px">
+                  <el-option v-for="grade in grades" :key="grade" :value="grade" :label="`G${grade}`" />
+                </el-select>
+                <span class="talisman-modifier-value">{{ modifierValue(modifier.hrid, modifier.grade) }}</span>
+                <el-button link size="small" :icon="Close" @click="removeModifier(slotIndex, position)" />
+              </div>
+              <el-button
+                v-if="talismanAt(slotIndex).modifiers.length < maxLines"
+                size="small" plain class="w-full"
+                @click="addModifier(slotIndex)"
+              >
+                {{ t('添加词条') }}
+              </el-button>
+            </template>
+          </div>
+        </div>
+      </el-card>
+
       <el-card class="mt-5">
         <template #header>
           <div style="line-height: 32px;">
@@ -1686,6 +1922,29 @@ function getAchievementEffect(type: AchievementTier) {
 
 .special-equip-grid :deep(.el-select__wrapper) {
   justify-content: center;
+}
+
+/* 腰带与符石：每个槽一张卡（一行词条要放得下 词条 + 等级 + 数值 + 删除），词条一行排开 */
+.talisman-grid {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+
+.talisman-slot {
+  align-items: stretch;
+}
+
+.talisman-modifier {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 74px auto auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.talisman-modifier-value {
+  min-width: 44px;
+  font-size: 12px;
+  text-align: right;
+  color: var(--el-text-color-secondary);
 }
 </style>
 

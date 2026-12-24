@@ -1,6 +1,9 @@
 import type Calculator from "@/calculator"
+import type { TalismanBelt } from "@/common/apis/talisman"
 import type { ActionConfig, PlayerEquipmentItem, ShrineType } from "@/pinia/stores/player"
-import type { AchievementTier, Action, CommunityBuff, Equipment, ItemDetail, NoncombatStatsKey, NoncombatStatsProp } from "~/game"
+import type { AchievementTier, Action, CommunityBuff, Equipment, ItemDetail, NoncombatStatsKey, NoncombatStatsProp, TalismanModifierDetail, TalismanSpecialStat } from "~/game"
+import { isSpecialModifier } from "@/calculator/talisman"
+import { getTalismanBelts, getTalismanPowerOf } from "@/common/apis/talisman"
 import { DEFAULT_SEPCIAL_EQUIPMENT_LIST, DEFAULT_TEA, SHRINE_CONFIG } from "@/common/config"
 import { getEquipmentTypeOf, getKeyOf } from "@/common/utils/game"
 import { ACHIEVEMENT_TIER_LIST, ACTION_LIST, COMMUNITY_BUFF_LIST, EQUIPMENT_LIST, HOUSE_MAP, useGameStoreOutside } from "@/pinia/stores/game"
@@ -23,6 +26,9 @@ let allEquipmentList = [] as ItemDetail[]
 let teaList = [] as ItemDetail[]
 let sealList = [] as ItemDetail[]
 let buffs = {} as Record<NoncombatStatsProp, number>
+// 符石相关的两张查找表：带符石威力的腰带、全部词条（游戏数据到达后才有）
+let talismanBeltMap = new Map<string, TalismanBelt>()
+let talismanModifierMap: Record<string, TalismanModifierDetail> = {}
 
 const SEAL_BUFF_KEY_MAP: Record<string, NoncombatStatsKey | undefined> = {
   "/items/seal_of_action_speed": "Speed",
@@ -64,6 +70,8 @@ watch (() => useGameStoreOutside().gameData, () => {
     .filter(item => item.categoryHrid === "/item_categories/drink")
   sealList = Object.freeze(structuredClone(Object.values(toRaw(useGameStoreOutside().gameData!.itemDetailMap))))
     .filter(item => item.hrid.startsWith("/items/seal_of_"))
+  talismanBeltMap = new Map(getTalismanBelts().map(belt => [belt.hrid, belt]))
+  talismanModifierMap = useGameStoreOutside().gameData!.talismanModifierDetailMap ?? {}
   initDefaultActionConfigMap()
   initDefaultSpecialEquipmentMap()
   initBuffMap()
@@ -157,7 +165,10 @@ export function isDefaultEnhancingConfigActive(): boolean {
     && cur.tool.hrid === def.tool.hrid
     && cur.tool.enhanceLevel === def.tool.enhanceLevel
     && !cur.legs.hrid && !cur.body.hrid && !cur.back.hrid && !cur.charm.hrid
-  if (!untouched) return false
+  // 穿了腰带或镶了符石，同样说明是本人配置
+  if (!untouched || playerConfig.specialEquimentMap?.get("belt")?.hrid || playerConfig.talismans?.some(talisman => talisman.modifiers.length > 0)) {
+    return false
+  }
   for (const type of ["hands", "off_hand"] as const) {
     const curSpecial = playerConfig.specialEquimentMap.get(type)
     const defSpecial = defaultPlayerConfig.specialEquimentMap.get(type)
@@ -287,6 +298,45 @@ function liveCommunityBuffLevelOf(hrid?: string): number | undefined {
   return typeof lv === "number" && lv >= 0 ? lv : undefined
 }
 
+/**
+ * 腰带解锁的符石槽位数与强化后的符石威力；没穿腰带（或数据里没有这件腰带）返回 undefined
+ */
+export function getBeltStateOf(config: ActionConfig): { slots: number, power: number } | undefined {
+  const eq = config?.specialEquimentMap?.get("belt")
+  if (!eq?.hrid) return undefined
+  const belt = talismanBeltMap.get(eq.hrid)
+  if (!belt) return undefined
+  return { slots: belt.slots, power: getTalismanPowerOf(belt, eq.enhanceLevel || 0) }
+}
+
+/**
+ * 镶在腰带上的符石词条折成的加成。
+ * 数值 = 该等级数值 × (1 + 腰带的符石威力)；只看腰带解锁的前 N 个槽，战斗符石不影响生活。
+ * 普通词条在不同符石之间相加；特殊词条（丰饶 / 招财 / 振奋 / 节用 / 顿悟）不叠加，只取最高的一条。
+ */
+function collectTalismanBuffs(config: ActionConfig): Partial<BuffMap> {
+  const belt = getBeltStateOf(config)
+  if (!belt) return {}
+  const result: Partial<BuffMap> = {}
+  for (const talisman of (config.talismans ?? []).slice(0, belt.slots)) {
+    if (talisman.type !== "skilling") continue
+    for (const { hrid, grade } of talisman.modifiers) {
+      const detail = talismanModifierMap[hrid]
+      const value = detail?.gradeValues[grade - 1]
+      if (!detail || !Number.isFinite(value)) continue
+      const effective = value * (1 + belt.power)
+      for (const key of detail.keys) {
+        // 属性名首字母小写就是 buff 的键（MilkingExperience → milkingExperience）
+        const prop = gearExperiencePropOf(key.charAt(0).toLowerCase() + key.slice(1))
+        result[prop] = isSpecialModifier(detail)
+          ? Math.max(result[prop] || 0, effective)
+          : (result[prop] || 0) + effective
+      }
+    }
+  }
+  return result
+}
+
 export function buildBuffMap(config: ActionConfig): BuffMap {
   if (!getGameDataApi()) return {} as BuffMap
   // 对比模式快速切换预设时 config 可能短暂残缺（specialEquimentMap 未就绪），防御性放行
@@ -304,6 +354,12 @@ export function buildBuffMap(config: ActionConfig): BuffMap {
         buffs[prop] = (buffs[prop] || 0) + value + ((bonus || 0) * (enhanceMultiplier[eq.enhanceLevel || 0]))
       })
     }
+  }
+
+  // 符石词条（数值已乘过腰带的符石威力；特殊词条在这里只取最高的一条，下面按加法并入）
+  const talismanBuffs = collectTalismanBuffs(config)
+  for (const prop of Object.keys(talismanBuffs) as NoncombatStatsProp[]) {
+    buffs[prop] = (buffs[prop] || 0) + talismanBuffs[prop]!
   }
 
   // 社区buff
@@ -385,42 +441,44 @@ export function buildBuffMap(config: ActionConfig): BuffMap {
     })
 
     // 茶
+    // 振奋（符石特殊词条）：烹饪 / 冲泡每次行动有几率让茶的效果翻倍，按期望折算成茶加成 × (1 + 振奋)
+    const teaMultiplier = (1 + (buffs.drinkConcentration || 0)) * (action === "cooking" || action === "brewing" ? 1 + (buffs.invigoration || 0) : 1)
     for (const tea of actionConfig.tea || []) {
       const item = getItemDetailOf(tea)
       item.consumableDetail?.buffs && item.consumableDetail.buffs.forEach((buff) => {
         if (buff.typeHrid === `/buff_types/${action}_level`) {
-          buffs[`${action}Level`] = (buffs[`${action}Level`] || 0) + (buff.flatBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Level`] = (buffs[`${action}Level`] || 0) + (buff.flatBoost * teaMultiplier)
         }
         if (buff.typeHrid === "/buff_types/efficiency") {
-          buffs[`${action}Efficiency`] = (buffs[`${action}Efficiency`] || 0) + (buff.flatBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Efficiency`] = (buffs[`${action}Efficiency`] || 0) + (buff.flatBoost * teaMultiplier)
         }
         if (buff.typeHrid === "/buff_types/artisan") {
-          buffs[`${action}Artisan`] = (buffs[`${action}Artisan`] || 0) + (buff.flatBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Artisan`] = (buffs[`${action}Artisan`] || 0) + (buff.flatBoost * teaMultiplier)
         }
         // 工匠茶的等级debuff
         if (buff.typeHrid === "/buff_types/action_level") {
-          buffs[`${action}Level`] = (buffs[`${action}Level`] || 0) - (buff.flatBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Level`] = (buffs[`${action}Level`] || 0) - (buff.flatBoost * teaMultiplier)
         }
         if (buff.typeHrid === "/buff_types/gourmet") {
-          buffs[`${action}Gourmet`] = (buffs[`${action}Gourmet`] || 0) + (buff.flatBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Gourmet`] = (buffs[`${action}Gourmet`] || 0) + (buff.flatBoost * teaMultiplier)
         }
         if (buff.typeHrid === `/buff_types/${action}_success`) {
-          buffs[`${action}Success`] = (buffs[`${action}Success`] || 0) + (buff.ratioBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Success`] = (buffs[`${action}Success`] || 0) + (buff.ratioBoost * teaMultiplier)
         }
         if (buff.typeHrid === "/buff_types/blessed") {
-          buffs[`${action}Blessed`] = (buffs[`${action}Blessed`] || 0) + (buff.flatBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Blessed`] = (buffs[`${action}Blessed`] || 0) + (buff.flatBoost * teaMultiplier)
         }
         if (buff.typeHrid === "/buff_types/action_speed") {
-          buffs[`${action}Speed`] = (buffs[`${action}Speed`] || 0) + (buff.flatBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Speed`] = (buffs[`${action}Speed`] || 0) + (buff.flatBoost * teaMultiplier)
         }
         if (buff.typeHrid === "/buff_types/gathering") {
-          buffs[`${action}Gathering`] = (buffs[`${action}Gathering`] || 0) + (buff.flatBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Gathering`] = (buffs[`${action}Gathering`] || 0) + (buff.flatBoost * teaMultiplier)
         }
         if (buff.typeHrid === "/buff_types/processing") {
-          buffs[`${action}Processing`] = (buffs[`${action}Processing`] || 0) + (buff.flatBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Processing`] = (buffs[`${action}Processing`] || 0) + (buff.flatBoost * teaMultiplier)
         }
         if (buff.typeHrid === "/buff_types/wisdom") {
-          buffs[`${action}Experience`] = (buffs[`${action}Experience`] || 0) + (buff.flatBoost * (1 + (buffs.drinkConcentration || 0)))
+          buffs[`${action}Experience`] = (buffs[`${action}Experience`] || 0) + (buff.flatBoost * teaMultiplier)
         }
       })
     }
@@ -555,9 +613,14 @@ export function getBuffOf(action: Action, key: NoncombatStatsKey) {
   return (buffs[`${action}${key}`] || 0) + (buffs[`skilling${key}`] || 0)
 }
 
-/** 经验倍率 = (1 + 通用「经验」) × (1 + 装备提供的「行动经验」) */
+/** 符石特殊词条的数值（丰饶 / 招财 / 振奋 / 节用 / 顿悟），已含腰带的符石威力 */
+export function getTalismanStatOf(stat: TalismanSpecialStat): number {
+  return buffs[stat.toLowerCase() as Lowercase<TalismanSpecialStat>] || 0
+}
+
+/** 经验倍率 = (1 + 通用「经验」) × (1 + 装备提供的「行动经验」) × (1 + 顿悟) */
 export function getExpMultiplierOf(action: Action) {
-  return (1 + getBuffOf(action, "Experience")) * (1 + getBuffOf(action, "ActionExperience"))
+  return (1 + getBuffOf(action, "Experience")) * (1 + getBuffOf(action, "ActionExperience")) * (1 + getTalismanStatOf("Epiphany"))
 }
 
 /**
@@ -636,5 +699,6 @@ setCraftPlayerCostContext({
   getPlayerLevelOf,
   getTeasOf: action => getActionConfigOf(action).tea || [],
   getDrinkConcentration,
+  getTalismanStatOf,
   getConfigVersion: () => usePlayerStoreOutside().configVersion
 })

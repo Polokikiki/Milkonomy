@@ -1,5 +1,5 @@
-import type { Action, ActionDetail, NoncombatStatsKey } from "~/game"
-import { getActionDetailOf, getPriceOf } from "@/common/apis/game"
+import type { Action, ActionDetail, NoncombatStatsKey, TalismanSpecialStat } from "~/game"
+import { getActionDetailOf, getItemDetailOf, getPriceOf } from "@/common/apis/game"
 import { useGameStoreOutside } from "@/pinia/stores/game"
 
 /** 制造系动作（锻造/制造/裁缝），与强化页 calcBestManufacturePlan 同口径 */
@@ -17,6 +17,7 @@ export interface CraftPlayerCostContext {
   getPlayerLevelOf: (action: Action) => number
   getTeasOf: (action: Action) => string[]
   getDrinkConcentration: () => number
+  getTalismanStatOf?: (stat: TalismanSpecialStat) => number
   getConfigVersion: () => number
 }
 
@@ -44,7 +45,12 @@ function topStepExtras(ad: ActionDetail, action: Action): { inputFactor: number,
     const ask = getPriceOf(teaHrid).ask
     if (ask >= 0) teaCost += 3600 / 300 / consumePH * concentration * ask
   }
-  return { inputFactor: 1 - ctx.getBuffOf(action, "Artisan"), teaCost }
+  // 招财（符石特殊词条）：每次成功有几率额外拿到产出物商店价的金币，从成本里扣（与首页 ManufactureCalculator 一致）
+  const prosperity = ctx.getTalismanStatOf?.("Prosperity") ?? 0
+  const coinGain = prosperity > 0
+    ? prosperity * ad.outputItems.reduce((sum, output) => sum + getItemDetailOf(output.itemHrid).sellPrice * output.count, 0)
+    : 0
+  return { inputFactor: 1 - ctx.getBuffOf(action, "Artisan"), teaCost: Math.max(0, teaCost - coinGain) }
 }
 
 const craftCostCache = new Map<string, number>()

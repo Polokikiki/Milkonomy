@@ -43,6 +43,7 @@ export interface TalismanModifierDetail {
   groupHrid: string
   scopeHrid: string
   targetHrid: string
+  /** 词条对应的属性名（生活词条都是一条，如 MilkingEfficiency） */
   keys: string[]
   isPercent: boolean
   /** G1–G6 各等级的数值；百分比词条是小数（0.02 = 2%） */
@@ -50,6 +51,8 @@ export interface TalismanModifierDetail {
   weight: number
   sortIndex: number
 }
+/** 符石的特殊词条（丰饶 / 招财 / 振奋 / 节用 / 顿悟）：同时只生效等级最高的一条，按期望值计入 */
+export type TalismanSpecialStat = "Abundance" | "Prosperity" | "Invigoration" | "Conservation" | "Epiphany"
 export interface TalismanInfo {
   maxGrade: number
   maxModifierCount: number
@@ -216,7 +219,7 @@ export interface AlchemyDetail {
 // #region Equipment
 
 type NoncombatStatsKey = "Speed" | "Efficiency" | "Success" | "RareFind" | "EssenceFind" | "Experience" | "Level" | "Artisan" | "Gourmet" | "Blessed" | "Gathering" | "Processing" | "ChallengeSuccess" | "ActionExperience"
-type NoncombatStatsProp = `${Action | "skilling"}${NoncombatStatsKey}` | "drinkConcentration" | "gatheringQuantity" | "taskSpeed" | "skillingChallengeDoubleProgress"
+type NoncombatStatsProp = `${Action | "skilling"}${NoncombatStatsKey}` | "drinkConcentration" | "gatheringQuantity" | "taskSpeed" | "skillingChallengeDoubleProgress" | Lowercase<TalismanSpecialStat>
 
 export interface EquipmentDetail {
   type: EquipmentType

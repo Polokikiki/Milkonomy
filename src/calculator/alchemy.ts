@@ -1,6 +1,6 @@
 import type { CalculatorConfig, Ingredient, Product } from "."
 import { getAlchemyDecomposeEnhancingEssenceOutput, getAlchemyEssenceDropTable, getAlchemyRareDropTable, getCatalystAskOf, getCoinifyExp, getCoinifyTimeCost, getDecomposeExp, getDecomposeTimeCost, getPriceOf, getTransmuteExp, getTransmuteTimeCost } from "@/common/apis/game"
-import { getAlchemySuccessRatio, getBuffOf, getExpMultiplierOf, getTeaIngredientList } from "@/common/apis/player"
+import { getAlchemySuccessRatio, getBuffOf, getExpMultiplierOf, getTalismanStatOf, getTeaIngredientList } from "@/common/apis/player"
 import { getTrans } from "@/locales"
 import { COIN_HRID } from "@/pinia/stores/game"
 import Calculator from "."
@@ -36,6 +36,11 @@ abstract class AlchemyCalculator extends Calculator {
 
   get successRate(): number {
     return Math.min(1, this.baseSuccessRate * (1 + getAlchemySuccessRatio(this.item) + this.catalystRatio))
+  }
+
+  /** 每次行动消耗的催化剂：成功才消耗；节用（符石特殊词条）有几率保留，期望再乘 (1 − 节用) */
+  get catalystCount(): number {
+    return this.successRate * (1 - getTalismanStatOf("Conservation"))
   }
 
   get exp(): number {
@@ -97,7 +102,7 @@ export class TransmuteCalculator extends AlchemyCalculator {
       this.catalyst && list.push({
         hrid: `/items/${this.catalyst}`,
         // 成功才会消耗
-        count: this.successRate,
+        count: this.catalystCount,
         marketPrice: getCatalystAskOf(`/items/${this.catalyst}`)
       })
 
@@ -202,7 +207,7 @@ export class DecomposeCalculator extends AlchemyCalculator {
         list.push({
           hrid: `/items/${this.catalyst}`,
           // 成功才会消耗
-          count: this.successRate,
+          count: this.catalystCount,
           marketPrice: getCatalystAskOf(`/items/${this.catalyst}`)
         })
       }
@@ -297,7 +302,7 @@ export class CoinifyCalculator extends AlchemyCalculator {
       this.catalyst && list.push({
         hrid: `/items/${this.catalyst}`,
         // 成功才会消耗
-        count: this.successRate,
+        count: this.catalystCount,
         marketPrice: getCatalystAskOf(`/items/${this.catalyst}`)
       })
 

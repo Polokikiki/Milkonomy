@@ -789,5 +789,18 @@ export default {
   "已计入 {0} 的符石威力 +{1}": "(includes {0} Talisman Power +{1})",
   "置换灵珠只重新分配各未锁定词条的等级，词条类型和各等级本身不变，只是换个词条来对应。单用置换按「其它词条达标条数」算，把别处达标的等级换到目标词条上；和重洗配合时，先洗到出目标且至少一条达标，再把达标的等级换到目标词条上。": "The Exchange Orb only moves grades between modifiers: types and grades stay the same, only which modifier has which grade changes. On its own it assumes the number of other unlocked lines already at the min grade you picked. Combined with a reroll, it rerolls until the target shows up with at least one qualifying line, then moves that grade onto the target.",
   "符石威力：腰带按百分比提升已装备符石上的所有词条，游戏里符石上显示的数值不含符石威力。选一条腰带（可带强化）后，这里的词条数值就是实际生效的数值。": "Talisman Power: belts raise every modifier on your equipped talismans by that percentage; the values shown on a talisman in the game are before Talisman Power. Pick a belt (with enhancement) and the values here are the effective ones.",
-  "计算失败，请打开控制台查看错误": "Calculation failed. Open the console for the error."
+  "计算失败，请打开控制台查看错误": "Calculation failed. Open the console for the error.",
+  // Preset dialog: belt & talismans
+  "腰带与符石": "Belt & Talismans",
+  "腰带的符石威力会放大符石词条；「特殊词条」同时只生效等级最高的一条": "The belt's Talisman Power raises every modifier on your talismans. Unique modifiers don't stack: only the highest grade counts.",
+  "未装备腰带": "No belt",
+  "{0} 个槽": "{0} slots",
+  "符石威力 +{0}": "Talisman Power +{0}",
+  "装备腰带后解锁符石槽，每个槽可以镶一颗符石。": "Equip a belt to unlock talisman slots; each slot holds one talisman.",
+  "符石槽 {0}": "Slot {0}",
+  "词条": "Modifier",
+  "添加词条": "Add modifier",
+  "战斗符石不影响生活技能的利润和经验。": "Combat talismans don't affect skilling profit or experience.",
+  "改为生活符石": "Edit as a skilling talisman",
+  "导出数据里没有符石信息：请把插件更新到最新版，刷新游戏页后再导入；也可以在预设里手动填写。": "The export has no talisman data. Update the userscript to the latest version, reload the game page and import again — or fill the talismans in by hand."
 }

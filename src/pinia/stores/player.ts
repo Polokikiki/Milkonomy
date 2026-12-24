@@ -161,6 +161,7 @@ export function defaultActionConfig(name: string, color: string) {
     achievementBuffMap,
     shrineBuffMap,
     seals: [],
+    talismans: [],
     name,
     color
   }
@@ -183,6 +184,17 @@ export interface PlayerEquipmentItem {
   type: Equipment
   hrid?: string
   enhanceLevel?: number
+}
+export interface PlayerTalismanModifier {
+  /** 词条 hrid，如 /talisman_modifiers/milking_efficiency */
+  hrid: string
+  /** 词条等级 1–6 */
+  grade: number
+}
+export interface PlayerTalismanItem {
+  /** 生活符石才影响计算；战斗符石只是如实记录身上穿的 */
+  type: "skilling" | "combat"
+  modifiers: PlayerTalismanModifier[]
 }
 
 export interface CommunityBuffItem {
@@ -216,6 +228,48 @@ export interface ActionConfig {
   communityBuffMap: Map<CommunityBuff, CommunityBuffItem>
   achievementBuffMap: Map<AchievementTier, AchievementBuffItem>
   shrineBuffMap: Map<ShrineType, ShrineBuffItem>
+  /** 镶在腰带上的符石，下标 = 槽位 − 1；没穿腰带时不生效 */
+  talismans?: PlayerTalismanItem[]
+}
+
+export function emptyTalisman(): PlayerTalismanItem {
+  return { type: "skilling", modifiers: [] }
+}
+
+/**
+ * 把外部数据（插件导出 / 预设 JSON）里的符石整理成预设用的数组：下标 = 槽位 − 1，中间的空槽补空符石。
+ * 认不出的词条丢掉；一条有效词条都没有的符石不保留。
+ */
+export function normalizeTalismans(value: unknown): PlayerTalismanItem[] {
+  if (!Array.isArray(value)) return []
+  const gameData = useGameStoreOutside().gameData
+  const modifierMap = gameData?.talismanModifierDetailMap
+  const maxGrade = gameData?.talismanInfo?.maxGrade ?? 6
+  const list: PlayerTalismanItem[] = []
+  value.forEach((raw, position) => {
+    if (!raw || typeof raw !== "object") return
+    const item = raw as Record<string, unknown>
+    const modifiers: PlayerTalismanModifier[] = []
+    for (const entry of Array.isArray(item.modifiers) ? item.modifiers : []) {
+      if (!entry || typeof entry !== "object") continue
+      const { hrid, grade } = entry as Record<string, unknown>
+      // 游戏数据里已有符石表时，不在表里的词条不认
+      if (typeof hrid !== "string" || (modifierMap && !modifierMap[hrid])) continue
+      if (typeof grade !== "number" || !Number.isInteger(grade) || grade < 1) continue
+      modifiers.push({ hrid, grade: Math.min(grade, maxGrade) })
+    }
+    if (!modifiers.length) return
+    const type = item.talismanTypeHrid ?? item.type
+    const slotIndex = typeof item.slotIndex === "number" && item.slotIndex >= 1 ? Math.floor(item.slotIndex) : position + 1
+    while (list.length < slotIndex - 1) list.push(emptyTalisman())
+    list[slotIndex - 1] = {
+      type: type === "combat" || type === "/talisman_types/combat" ? "combat" : "skilling",
+      modifiers
+    }
+  })
+  // 末尾的空槽不留
+  while (list.length && !list[list.length - 1].modifiers.length) list.pop()
+  return list
 }
 
 // 向前兼容
@@ -227,6 +281,7 @@ function loadLegacyConfig() {
     achievementBuffMap: new Map<AchievementTier, AchievementBuffItem>(),
     shrineBuffMap: new Map<ShrineType, ShrineBuffItem>(),
     seals: [] as string[],
+    talismans: [] as PlayerTalismanItem[],
     combatHouseLevel: 0,
     liveCommunityBuff: false,
     name: "0",
@@ -242,6 +297,7 @@ function loadLegacyConfig() {
     config.seals = normalizeSeals(data.seals || data.seal || extractLegacySealsFromActionConfigMap(config.actionConfigMap))
     config.combatHouseLevel = data.combatHouseLevel
     config.liveCommunityBuff = data.liveCommunityBuff
+    config.talismans = normalizeTalismans(data.talismans)
   } catch {
   }
   return config
@@ -268,7 +324,8 @@ function loadPresets(): ActionConfig[] {
         specialEquimentMap: new Map<Equipment, PlayerEquipmentItem>(Object.entries(item.specialEquimentMap || {}) as [Equipment, PlayerEquipmentItem][]),
         communityBuffMap: new Map<CommunityBuff, CommunityBuffItem>(Object.entries(item.communityBuffMap || {}) as [CommunityBuff, CommunityBuffItem][]),
         achievementBuffMap: new Map<AchievementTier, AchievementBuffItem>(Object.entries(item.achievementBuffMap || {}) as [AchievementTier, AchievementBuffItem][]),
-        shrineBuffMap: new Map<ShrineType, ShrineBuffItem>(Object.entries(item.shrineBuffMap || {}) as [ShrineType, ShrineBuffItem][])
+        shrineBuffMap: new Map<ShrineType, ShrineBuffItem>(Object.entries(item.shrineBuffMap || {}) as [ShrineType, ShrineBuffItem][]),
+        talismans: normalizeTalismans(item.talismans)
       }
       if (!actionConfig.seals?.length) {
         actionConfig.seals = extractLegacySealsFromActionConfigMap(actionConfig.actionConfigMap)
