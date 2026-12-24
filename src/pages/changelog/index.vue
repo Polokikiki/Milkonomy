@@ -10,8 +10,52 @@ const { locale, t } = useI18n()
     <h2 class="changelog-header">
       {{ t("更新日志") }}<PolokikiBadge />
     </h2>
-    <!-- ================== v2.9.1 ================== -->
+    <!-- ================== v3.0.0 ================== -->
     <details open>
+      <summary style="cursor:pointer;font-weight:bold;font-size:18px;margin:16px 0 8px">
+        v3.0.0 — 2026-12-24
+      </summary>
+      <div style="padding-left:16px">
+        <template v-if="locale !== 'en'">
+          <p><strong>一、新栏目「符石计算器」（测试版，仅供参考）</strong></p>
+          <ol>
+            <li>跟进游戏的符石系统：选好符石类型（战斗 / 生活）、想要的词条和最低等级，页面会列出每种做法——新做符石、加词条和各种灵珠（重塑 / 重铸 / 突变 / 专注 / 调谐 / 置换）——平均要洗多少次、消耗多少材料，并折算成金币，最省的一种会标出来。</li>
+            <li>可以选腰带（带强化也可以）：腰带的「符石威力」会计入词条数值；「特殊词条」会单独标出。</li>
+            <li>页面下方有「等级概率」和「词条库」：在词条库里点一下任意词条就能把它设为目标，支持搜索。</li>
+            <li>新物品刚上线时市场上还没有挂单，「折合金币」一栏会先显示「—」并提示「有物品无法定价」，等市场有人挂单就会自动算出来。</li>
+          </ol>
+          <p><strong>二、经验与利润跟随游戏更新</strong></p>
+          <ol>
+            <li>装备上的技能专属经验加成（例如「挤奶经验」）现在和其它经验加成分开计算：两者都有时，对应条目的「经验 / h」会比之前略高。</li>
+            <li>游戏把「加工」个人加成从 20% 调到了 16%，网站数据已同步：按默认预设，首页利润榜里挤奶、伐木条目和部分采集条目的利润会下降约 2%～12%。</li>
+          </ol>
+          <p><strong>三、数据与图标</strong></p>
+          <ol>
+            <li>新增本次更新的 62 个物品（符石核心、各种灵珠、腰带、探索家装备、巨龙星球和星座神殿材料等）及图标，市场有人挂单后就能在首页查到。</li>
+          </ol>
+        </template>
+        <template v-else>
+          <p><strong>1. New "Talisman Calculator" page (beta, for reference only)</strong></p>
+          <ol>
+            <li>Follows the game's talisman system: choose the talisman type (Combat / Skilling), the modifier you want and its minimum grade, and the page lists every way to get it — creating a talisman, adding modifiers, and each orb (Reshaping / Reforging / Mutation / Focus / Attunement / Exchange) — with the average number of rolls and materials needed, converted into coins; the cheapest way is marked.</li>
+            <li>You can pick a belt (with its enhancement level): the belt's Talisman Power is applied to the modifier values, and unique modifiers are tagged.</li>
+            <li>"Grade chances" and "Modifier list" sit at the bottom of the page: click any row in the list to make it your target; search is supported.</li>
+            <li>Until the new items are listed on the market, the "Coin cost" column shows "—" with a "Some items cannot be priced" note; it fills in automatically once there are listings.</li>
+          </ol>
+          <p><strong>2. Experience and profit follow the game update</strong></p>
+          <ol>
+            <li>Skill-specific experience bonuses on gear (for example Milking Experience) are now calculated separately from other experience bonuses: when you have both, the "Exp / Hour" of the matching entries is slightly higher than before.</li>
+            <li>The game lowered the Processing personal bonus from 20% to 16%, and the site's data now matches: under the default preset, milking and woodcutting entries and some foraging entries on the homepage leaderboard show about 2–12% less profit.</li>
+          </ol>
+          <p><strong>3. Data and icons</strong></p>
+          <ol>
+            <li>Added the 62 new items from this update (talisman cores, orbs, belts, Explorer's gear, Dragon Planet and Constellation Temple materials, and more) with their icons; they appear on the homepage once they are listed on the market.</li>
+          </ol>
+        </template>
+      </div>
+    </details>
+    <!-- ================== v2.9.1 ================== -->
+    <details>
       <summary style="cursor:pointer;font-weight:bold;font-size:18px;margin:16px 0 8px">
         v2.9.1 — 2026-12-22
       </summary>
