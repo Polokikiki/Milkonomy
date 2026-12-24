@@ -269,7 +269,6 @@ watch(() => [gameStore.buyStatus, gameStore.sellStatus], compute)
       <template #header>
         <div class="flex items-center justify-between flex-wrap gap-2">
           <span class="font-bold">{{ t('符石计算器') }}</span>
-          <a href="https://mwi-talisman-simulator.pages.dev/" target="_blank" rel="noopener noreferrer">{{ t('单步洗练模拟器（第三方）') }}</a>
         </div>
       </template>
 
